@@ -1,3 +1,9 @@
+export type FitmentConfidence =
+  | 'high'
+  | 'medium'
+  | 'low'
+  | 'unknown';
+
 export type PartsFitmentResult = {
   success: boolean;
   data?: {
@@ -8,6 +14,7 @@ export type PartsFitmentResult = {
       model: string;
       year: number;
       notes?: string;
+      confidence: FitmentConfidence;
     }>;
   };
   error?: {

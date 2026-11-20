@@ -63,7 +63,7 @@ export async function createCatalogPartEntry(data: ICreatePartPayload) {
       quantityOnHand: data.quantityOnHand,
       tenantId: tenant.tenantId,
     })
-    .returning();
+    .returning(); 
   return newPart;
 }
 

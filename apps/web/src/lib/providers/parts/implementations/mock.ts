@@ -16,8 +16,8 @@ export class MockPartsFitmentProvider implements IPartsFitmentProvider {
         partNumber,
         description: 'Mock fitment data for development',
         compatibleVehicles: [
-          { make: 'Toyota', model: 'Corolla', year: 2022, notes: 'Generic fitment' },
-          { make: 'Honda', model: 'Civic', year: 2021, notes: 'Fallback match' },
+          { make: 'Toyota', model: 'Corolla', year: 2022, notes: 'Generic fitment', confidence: 'high' },
+          { make: 'Honda', model: 'Civic', year: 2021, notes: 'Fallback match', confidence: 'low' },
         ],
       },
     };
@@ -34,7 +34,7 @@ export class MockPartsFitmentProvider implements IPartsFitmentProvider {
       data: {
         partNumber: 'MOCK-1234',
         description: `Mock fitment result for ${make} ${model} ${year}`,
-        compatibleVehicles: [{ make, model, year, notes: 'Mock match' }],
+        compatibleVehicles: [{ make, model, year, notes: 'Mock match', confidence: 'medium' }],
       },
     };
   }
