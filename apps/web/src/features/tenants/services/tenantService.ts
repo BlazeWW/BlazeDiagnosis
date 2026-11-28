@@ -1,7 +1,8 @@
-import { and, eq } from 'drizzle-orm';
-
+import { and, desc, eq } from 'drizzle-orm';
+import { users } from '@/db/schema/users';
 import { db } from '@/db/client';
 import {
+  auditLogs,
   tenantBranding,
   tenantFeatureFlags,
   tenantSettings,
@@ -12,21 +13,245 @@ import {
   requireTenantPermission,
 } from '@/lib/authorization/guards';
 
+import { ApiRequestError } from '@/lib/api/response';
+
 import { writeAuditLog } from '@/features/audit/services/auditService';
+
+
+
+async function getPersistedAuditActorId(
+  actorId: string,
+): Promise<string | null> {
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuidPattern.test(actorId)) {
+    return null;
+  }
+
+  const [user] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.id, actorId))
+    .limit(1);
+
+  return user?.id ?? null;
+}
+
+
+
+export async function listTenants() {
+  await requirePermission('platform.tenants.manage');
+
+  return db
+    .select()
+    .from(tenants)
+    .orderBy(desc(tenants.createdAt));
+}
 
 export async function createTenant(input: {
   name: string;
   slug: string;
   legalName?: string;
 }) {
-  await requirePermission('platform.tenants.manage');
+  const actor = await requirePermission('platform.tenants.manage');
+  const name = input.name.trim();
+  const slug = input.slug.trim().toLowerCase();
+  const legalName = input.legalName?.trim() || undefined;
 
-  const [tenant] = await db.insert(tenants).values(input).returning();
+  if (!name || !slug) {
+    throw new ApiRequestError(
+      'BAD_REQUEST',
+      400,
+      'Tenant name and slug are required.',
+    );
+  }
 
-  await db.insert(tenantBranding).values({ tenantId: tenant.id });
+  const auditActorId = await getPersistedAuditActorId(actor.id);
 
-  return tenant;
+return db.transaction(async (tx) => {
+    const [tenant] = await tx
+      .insert(tenants)
+      .values({
+        name,
+        slug,
+        legalName,
+        // The database default creates the tenant as trial.
+      })
+      .returning();
+
+    if (!tenant) {
+      throw new Error('Tenant creation failed.');
+    }
+
+    await tx.insert(tenantBranding).values({
+      tenantId: tenant.id,
+    });
+
+    await tx.insert(auditLogs).values({
+  tenantId: tenant.id,
+  actorUserId: auditActorId,
+  action: 'CREATE',
+  entityType: 'tenant',
+  entityId: tenant.id,
+  previousValue: null,
+  newValue: {
+    name: tenant.name,
+    slug: tenant.slug,
+    status: tenant.status,
+  },
+});
+
+    return tenant;
+  });
 }
+
+
+type TenantLifecycleAction = 'activate' | 'suspend';
+
+const MAX_SUSPENSION_REASON_LENGTH = 500;
+
+function validateSuspensionReason(reason?: string): string | undefined {
+  if (reason === undefined) {
+    return undefined;
+  }
+
+  const trimmedReason = reason.trim();
+
+  if (!trimmedReason) {
+    throw new ApiRequestError(
+      'BAD_REQUEST',
+      400,
+      'A suspension reason cannot be empty.',
+    );
+  }
+
+  if (trimmedReason.length > MAX_SUSPENSION_REASON_LENGTH) {
+    throw new ApiRequestError(
+      'BAD_REQUEST',
+      400,
+      'Suspension reason must not exceed 500 characters.',
+    );
+  }
+
+  return trimmedReason;
+}
+
+export async function changeTenantLifecycle(
+  tenantId: string,
+  action: TenantLifecycleAction,
+  suspensionReason?: string,
+) {
+  
+  const actor = await requirePermission('platform.tenants.manage');
+
+  if (!tenantId.trim()) {
+    throw new ApiRequestError(
+      'BAD_REQUEST',
+      400,
+      'A tenant ID is required.',
+    );
+  }
+
+  const reason =
+    action === 'suspend'
+      ? validateSuspensionReason(suspensionReason)
+      : undefined;
+const auditActorId = await getPersistedAuditActorId(actor.id);
+
+
+  return db.transaction(async (tx) => {
+    const [existingTenant] = await tx
+      .select()
+      .from(tenants)
+      .where(eq(tenants.id, tenantId))
+      .limit(1);
+
+    if (!existingTenant) {
+      throw new ApiRequestError(
+        'NOT_FOUND',
+        404,
+        'Tenant not found.',
+      );
+    }
+
+    const allowedTransitions = {
+      trial: ['active', 'suspended'],
+      active: ['suspended'],
+      suspended: ['active'],
+      archived: [],
+    } as const;
+
+    const nextStatus =
+      action === 'activate' ? 'active' : 'suspended';
+
+    const allowed = (
+      allowedTransitions[existingTenant.status] as readonly string[]
+    ).includes(nextStatus);
+
+    if (!allowed) {
+      throw new ApiRequestError(
+        'BAD_REQUEST',
+        400,
+        `Cannot ${action} a tenant with status ${existingTenant.status}.`,
+      );
+    }
+
+    const [updatedTenant] = await tx
+      .update(tenants)
+      .set({
+        status: nextStatus,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(tenants.id, tenantId),
+          eq(tenants.status, existingTenant.status),
+        ),
+      )
+      .returning();
+
+    if (!updatedTenant) {
+      throw new ApiRequestError(
+        'CONFLICT',
+        409,
+        'Tenant status changed before this action could be completed.',
+      );
+    }
+
+   await tx.insert(auditLogs).values({
+  tenantId: updatedTenant.id,
+  actorUserId: auditActorId,
+  action: action === 'activate' ? 'ACTIVATE' : 'SUSPEND',
+  entityType: 'tenant',
+  entityId: updatedTenant.id,
+  previousValue: {
+    status: existingTenant.status,
+  },
+  newValue: {
+    status: updatedTenant.status,
+    ...(action === 'suspend' && reason
+      ? { reason }
+      : {}),
+  },
+});
+
+    return updatedTenant;
+  });
+}
+
+
+export async function activateTenant(tenantId: string) {
+  return changeTenantLifecycle(tenantId, 'activate');
+}
+
+export async function suspendTenant(
+  tenantId: string,
+  reason?: string,
+) {
+  return changeTenantLifecycle(tenantId, 'suspend', reason);
+}
+
 
 export async function getTenantBySlug(slug: string) {
   const [tenant] = await db

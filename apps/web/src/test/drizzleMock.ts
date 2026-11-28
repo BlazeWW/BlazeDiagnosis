@@ -1,3 +1,4 @@
+
 import { vi } from 'vitest';
 
 export function createSelectWhereChain<T>(rows: T[]) {
@@ -5,6 +6,14 @@ export function createSelectWhereChain<T>(rows: T[]) {
     from: vi.fn(() => ({
       where: vi.fn(() => Promise.resolve(rows)),
     })),
+  };
+}
+
+export function createTransactionMock<TTransaction, TResult>(
+  transaction: (tx: TTransaction) => Promise<TResult>,
+) {
+  return {
+    transaction: vi.fn(transaction),
   };
 }
 
@@ -43,3 +52,4 @@ export function createUpdateWhereChain() {
     })),
   };
 }
+

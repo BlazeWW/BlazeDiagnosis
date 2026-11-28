@@ -2,6 +2,10 @@ import { and, desc, eq } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { notifications } from '@/db/schema';
+type NotificationClient =
+  | typeof db
+  | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 
 export type InvoiceNotificationEventType =
   | 'invoice_created'
@@ -52,7 +56,7 @@ export async function createInvoiceNotificationRecord(
     invoiceId: string;
     eventType: InvoiceNotificationEventType;
   },
-  client = db,
+  client: NotificationClient = db,
 ) {
   const template = invoiceNotificationTemplates[input.eventType];
 
@@ -83,7 +87,7 @@ export async function createInvoiceNotification(
   recipientUserId: string,
   invoiceId: string,
   eventType: InvoiceNotificationEventType,
-  client = db,
+  client: NotificationClient = db,
 ) {
   return createInvoiceNotificationRecord(
     { tenantId, recipientUserId, invoiceId, eventType },

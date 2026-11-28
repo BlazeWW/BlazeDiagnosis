@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
-import type { ReactNode } from 'react';
 import { Toaster } from 'sonner';
 import type { LocaleLayoutProps } from '@/types/routes';
 

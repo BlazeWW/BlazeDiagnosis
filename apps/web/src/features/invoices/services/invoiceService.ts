@@ -1,5 +1,6 @@
-import { and, eq, or } from 'drizzle-orm';
 
+import { and, eq, or } from 'drizzle-orm';
+import writeAudit from '@/lib/auditWriter';
 import { db } from '@/db/client';
 import {
   invoiceLineItems,
@@ -9,20 +10,19 @@ import {
 } from '@/db/schema';
 import { requireTenantPermission } from '@/lib/authorization/guards';
 import { calculateDocumentTotals, centsToString } from '@/lib/money/cents';
-import writeAudit from '@/lib/auditWriter'; 
 import { createInvoiceNotificationRecord } from '@/features/notifications/services/notificationService';
 
 /**
- * Service: create a new invoice from an approved quote.
+ * Creates a new invoice from an approved quote.
  *
- * This service reads approved or billable quote line items, calculates
- * invoice totals, writes the invoice and line items, logs an audit event,
- * and enqueues a notification for the recipient.
+ * Reads approved or billable quote line items, calculates invoice totals,
+ * writes the invoice and line items, logs an audit event, and creates
+ * a notification for the recipient.
  */
 export async function createInvoiceFromApprovedQuote(
   tenantId: string,
   quoteId: string,
-  userId: string, // Injected to populate the actor metadata for audit tracking
+  userId: string,
   options?: {
     actorUserId?: string;
     notificationRecipientUserId?: string;
@@ -30,28 +30,36 @@ export async function createInvoiceFromApprovedQuote(
 ) {
   await requireTenantPermission(tenantId, 'invoices.create');
 
+  // Return the transaction result so the caller receives the created invoice.
   return db.transaction(async (tx) => {
-    // 1. Fetch the quote with strict multi-tenant constraints
+    // 1. Fetch the quote using tenant-aware constraints.
     const [quote] = await tx
       .select()
       .from(quotes)
-      .where(and(eq(quotes.tenantId, tenantId), eq(quotes.id, quoteId)))
+      .where(
+        and(
+          eq(quotes.tenantId, tenantId),
+          eq(quotes.id, quoteId),
+        ),
+      )
       .limit(1);
 
     if (!quote) {
       throw new Error('Quote not found.');
     }
 
-    // Business rule check: Prevent re-invoicing an already locked/processed document
+    // 2. Prevent invoicing a quote that has already been processed.
     if (quote.status === 'locked') {
-      throw new Error('This quote has already been processed and locked.');
+      throw new Error(
+        'This quote has already been processed and locked.',
+      );
     }
 
-    // Determine fallback recipient and actor data safely from context context
     const actorUserId = options?.actorUserId ?? userId;
-    const notificationRecipientUserId = options?.notificationRecipientUserId ?? quote.customerId;
+    const notificationRecipientUserId =
+      options?.notificationRecipientUserId ?? quote.customerId;
 
-    // 2. Query only line items explicitly marked as approved or not requiring verification
+    // 3. Retrieve only approved or billable line items.
     const billableItems = await tx
       .select()
       .from(quoteLineItems)
@@ -66,13 +74,13 @@ export async function createInvoiceFromApprovedQuote(
         ),
       );
 
-    if (!billableItems.length) {
+    if (billableItems.length === 0) {
       throw new Error(
         'Cannot create an invoice without approved or billable quote items.',
       );
     }
 
-    // 3. Totals in whole cents via the shared money module (BD-025)
+    // 4. Calculate totals using the shared money module.
     const totals = calculateDocumentTotals(
       billableItems.map((item) => ({
         discount: item.discount,
@@ -82,7 +90,7 @@ export async function createInvoiceFromApprovedQuote(
       })),
     );
 
-    // 4. Create the primary parent Invoice record
+    // 5. Create the invoice.
     const [invoice] = await tx
       .insert(invoices)
       .values({
@@ -98,7 +106,11 @@ export async function createInvoiceFromApprovedQuote(
       })
       .returning();
 
-    // 5. Bulk write associated child line structures
+    if (!invoice) {
+      throw new Error('Failed to create invoice.');
+    }
+
+    // 6. Create invoice line items.
     await tx.insert(invoiceLineItems).values(
       billableItems.map((item) => ({
         tenantId,
@@ -113,13 +125,18 @@ export async function createInvoiceFromApprovedQuote(
       })),
     );
 
-    // 6. Lock down quote reference state transition to prevent double-billing
+    // 7. Lock the quote to prevent double invoicing.
     await tx
       .update(quotes)
       .set({ status: 'locked' })
-      .where(and(eq(quotes.id, quoteId), eq(quotes.tenantId, tenantId)));
+      .where(
+        and(
+          eq(quotes.id, quoteId),
+          eq(quotes.tenantId, tenantId),
+        ),
+      );
 
-    // 7. Write an official security audit tracking record (Fulfills Issue 2)
+    // 8. Record the audit event.
     await writeAudit.writeAudit({
       userId: actorUserId,
       action: 'CREATE',
@@ -128,19 +145,20 @@ export async function createInvoiceFromApprovedQuote(
       description: `Generated invoice ${invoice.invoiceNumber} from approved quote ${quoteId}. Total: R${invoice.total}`,
     });
 
-    // 8. Generate System App Notifications using the shared team helper inside the transaction
+    // 9. Create the notification using the same transaction.
     if (notificationRecipientUserId) {
       await createInvoiceNotificationRecord(
-        {
-          tenantId,
-          recipientUserId: notificationRecipientUserId,
-          invoiceId: invoice.id,
-          eventType: 'invoice_created',
-        },
-        tx as any, // Shared transaction context
-      );
+  {
+    tenantId,
+    recipientUserId: notificationRecipientUserId,
+    invoiceId: invoice.id,
+    eventType: 'invoice_created',
+  },
+  tx,
+);
     }
 
+    // 10. Return the created invoice to the caller.
     return invoice;
   });
 }
