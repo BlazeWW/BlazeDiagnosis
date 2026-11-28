@@ -12,8 +12,16 @@ const dbMock = vi.hoisted(() => ({
   select: vi.fn(),
 }));
 
+const guardsMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
+}));
+
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
 vi.mock('@/db/client', () => ({ db: dbMock }));
+vi.mock('@/lib/authorization/guards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/authorization/guards')>()),
+  ...guardsMock,
+}));
 
 import { GET, POST } from './route';
 
@@ -23,6 +31,7 @@ describe('/api/parts-requests', () => {
     tenantContextMock.requireTenantContext.mockResolvedValue({
       tenantId: 'tenant-1',
     });
+    guardsMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
   it('returns the tenant parts catalog', async () => {
