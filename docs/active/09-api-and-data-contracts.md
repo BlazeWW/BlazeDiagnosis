@@ -119,6 +119,48 @@ Scope note: Quote, invoice, and parts-request `[id]` routes do not yet exist in 
 - [ ] Tenant branding DTO.
 - [ ] Audit event DTO.
 
+## Reusable test fixtures and adapters (BD-007)
+
+The test fixtures and in-memory adapters provide reusable, typed test data for tenant-scoped customer, vehicle, job-card, quote, quote-line-item, and authentication scenarios.
+
+### Fixture factories
+
+Location: `apps/web/src/test/fixtures/`
+
+- Fixture factories use the corresponding Drizzle `$inferSelect` types to match database row structures.
+- Factories accept partial overrides so tests can create records for different tenants, roles, permissions, and states.
+- `tenant.fixtures.ts` provides shared Tenant A and Tenant B identifiers.
+- `auth.fixtures.ts` provides authenticated-user and tenant-membership fixtures with configurable roles and permissions.
+- `index.ts` exports the reusable fixture factories.
+
+### In-memory adapters
+
+Location: `apps/web/src/test/adapters/`
+
+- `customer.adapter.ts` provides in-memory customer operations, including tenant-scoped lookup, search, creation, updates, deletion, and duplicate-contact checks.
+- `vehicle.adapter.ts` provides in-memory vehicle operations, including tenant-scoped lookup, listing, creation, updates, deletion, and duplicate-detail checks.
+- The adapters use typed fixture records and are intended for isolated tests; they do not replace production services or database persistence.
+
+### Contract and isolation tests
+
+Tests are located alongside the fixtures and adapters.
+
+They cover:
+- Tenant A and Tenant B records with distinct IDs.
+- Rejection of cross-tenant customer and vehicle access.
+- Tenant-scoped duplicate customer email and phone checks.
+- Tenant-scoped duplicate vehicle VIN checks.
+- Configurable authentication roles and permissions.
+- Fixture overrides for quote, quote-line-item, and job-card scenarios.
+
+Run the fixture and adapter tests:
+
+```powershell
+pnpm --dir apps/web exec vitest run src/test/fixtures src/test/adapters
+```
+
+The adapters currently cover customers and vehicles. Quote and job-card fixtures provide reusable typed test records.
+
 ## Service-request persistence API
 
 `/api/job-cards` is reserved for job cards (the workshop board and staffing
