@@ -13,6 +13,7 @@ coverage
 .vscode/*.local.json
 .next/
 **/.next/
-**/drizzle/meta/
+# Keep Drizzle migration metadata version-controlled.
+ **/drizzle/meta/
 
 *.tsbuildinfo
