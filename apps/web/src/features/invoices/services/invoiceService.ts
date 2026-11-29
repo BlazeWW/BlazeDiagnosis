@@ -1,23 +1,24 @@
 
 import { and, eq, or } from 'drizzle-orm';
-import writeAudit from '@/lib/auditWriter';
+
 import { db } from '@/db/client';
-import {
-  invoiceLineItems,
-  invoices,
-  quoteLineItems,
-  quotes,
-} from '@/db/schema';
-import { requireTenantPermission } from '@/lib/authorization/guards';
-import { calculateDocumentTotals, centsToString } from '@/lib/money/cents';
+import { invoiceLineItems, invoices, quoteLineItems, quotes } from '@/db/schema';
 import { createInvoiceNotificationRecord } from '@/features/notifications/services/notificationService';
+import { requireTenantPermission } from '@/lib/authorization/guards';
+import writeAudit from '@/lib/auditWriter';
+import { calculateDocumentTotals, centsToString } from '@/lib/money/cents';
+
+import { allocateInvoiceNumber } from './invoiceNumbering';
+
+const INVOICEABLE_STATUSES = ['approved', 'partially_approved'] as const;
 
 /**
- * Creates a new invoice from an approved quote.
+ * Creates an invoice from an approved quote.
  *
- * Reads approved or billable quote line items, calculates invoice totals,
- * writes the invoice and line items, logs an audit event, and creates
- * a notification for the recipient.
+ * The quote row is locked for the duration of the transaction. A retry returns
+ * the invoice already associated with the quote. Invoice numbering, invoice
+ * lines, quote locking, audit logging, and notification creation all happen
+ * within the same transaction.
  */
 export async function createInvoiceFromApprovedQuote(
   tenantId: string,
@@ -30,36 +31,41 @@ export async function createInvoiceFromApprovedQuote(
 ) {
   await requireTenantPermission(tenantId, 'invoices.create');
 
-  // Return the transaction result so the caller receives the created invoice.
   return db.transaction(async (tx) => {
-    // 1. Fetch the quote using tenant-aware constraints.
     const [quote] = await tx
       .select()
       .from(quotes)
-      .where(
-        and(
-          eq(quotes.tenantId, tenantId),
-          eq(quotes.id, quoteId),
-        ),
-      )
-      .limit(1);
+      .where(and(eq(quotes.tenantId, tenantId), eq(quotes.id, quoteId)))
+      .limit(1)
+      .for('update');
 
     if (!quote) {
       throw new Error('Quote not found.');
     }
 
-    // 2. Prevent invoicing a quote that has already been processed.
+    // Idempotency: return the invoice created by an earlier request.
+    const [existingInvoice] = await tx
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.tenantId, tenantId), eq(invoices.quoteId, quoteId)))
+      .limit(1);
+
+    if (existingInvoice) {
+      return existingInvoice;
+    }
+
     if (quote.status === 'locked') {
-      throw new Error(
-        'This quote has already been processed and locked.',
-      );
+      throw new Error('This quote has already been processed and locked.');
+    }
+
+    if (!(INVOICEABLE_STATUSES as readonly string[]).includes(quote.status)) {
+      throw new Error('Only approved quotes can be invoiced.');
     }
 
     const actorUserId = options?.actorUserId ?? userId;
     const notificationRecipientUserId =
       options?.notificationRecipientUserId ?? quote.customerId;
 
-    // 3. Retrieve only approved or billable line items.
     const billableItems = await tx
       .select()
       .from(quoteLineItems)
@@ -80,7 +86,6 @@ export async function createInvoiceFromApprovedQuote(
       );
     }
 
-    // 4. Calculate totals using the shared money module.
     const totals = calculateDocumentTotals(
       billableItems.map((item) => ({
         discount: item.discount,
@@ -90,15 +95,20 @@ export async function createInvoiceFromApprovedQuote(
       })),
     );
 
-    // 5. Create the invoice.
+    // Allocate a sequential, tenant-scoped invoice number within this transaction.
+    const issuedAt = new Date();
+    const invoiceNumber = await allocateInvoiceNumber(tx, tenantId, issuedAt);
+
     const [invoice] = await tx
       .insert(invoices)
       .values({
         tenantId,
         jobCardId: quote.jobCardId,
         customerId: quote.customerId,
-        invoiceNumber: `INV-${Date.now()}`,
-        status: 'draft',
+        quoteId,
+        invoiceNumber,
+        status: 'issued',
+        issuedAt,
         subtotal: centsToString(totals.subtotal),
         taxTotal: centsToString(totals.taxTotal),
         discountTotal: centsToString(totals.discountTotal),
@@ -110,7 +120,6 @@ export async function createInvoiceFromApprovedQuote(
       throw new Error('Failed to create invoice.');
     }
 
-    // 6. Create invoice line items.
     await tx.insert(invoiceLineItems).values(
       billableItems.map((item) => ({
         tenantId,
@@ -125,40 +134,31 @@ export async function createInvoiceFromApprovedQuote(
       })),
     );
 
-    // 7. Lock the quote to prevent double invoicing.
     await tx
       .update(quotes)
       .set({ status: 'locked' })
-      .where(
-        and(
-          eq(quotes.id, quoteId),
-          eq(quotes.tenantId, tenantId),
-        ),
-      );
+      .where(and(eq(quotes.id, quoteId), eq(quotes.tenantId, tenantId)));
 
-    // 8. Record the audit event.
     await writeAudit.writeAudit({
       userId: actorUserId,
       action: 'CREATE',
       resource: 'INVOICE',
       resourceId: invoice.id,
-      description: `Generated invoice ${invoice.invoiceNumber} from approved quote ${quoteId}. Total: R${invoice.total}`,
+      description: `Issued invoice ${invoice.invoiceNumber} from quote ${quoteId}. Total: R${invoice.total}`,
     });
 
-    // 9. Create the notification using the same transaction.
     if (notificationRecipientUserId) {
       await createInvoiceNotificationRecord(
-  {
-    tenantId,
-    recipientUserId: notificationRecipientUserId,
-    invoiceId: invoice.id,
-    eventType: 'invoice_created',
-  },
-  tx,
-);
+        {
+          tenantId,
+          recipientUserId: notificationRecipientUserId,
+          invoiceId: invoice.id,
+          eventType: 'invoice_created',
+        },
+        tx,
+      );
     }
 
-    // 10. Return the created invoice to the caller.
     return invoice;
   });
 }

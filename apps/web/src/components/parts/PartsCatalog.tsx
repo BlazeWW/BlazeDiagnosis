@@ -1,5 +1,3 @@
-
-
 'use client';
 
 import React, { useEffect, useState } from 'react';
@@ -51,7 +49,7 @@ export const PartsCatalogPanel: React.FC = () => {
   const [isPending, setIsPending] = useState(false);
   const [form, setForm] = useState<PartsForm>(initialForm);
 
-  // Fetch data without updating React state inside the fetch function.
+  // Fetch and validate the catalogue response without updating React state here.
   const fetchCatalog = async (): Promise<IPart[]> => {
     const response = await fetch('/api/parts');
 
@@ -68,7 +66,7 @@ export const PartsCatalogPanel: React.FC = () => {
     return data as IPart[];
   };
 
-  // Initial loading: state updates happen after the asynchronous request.
+  // Initial load; avoid state updates if the component has unmounted.
   useEffect(() => {
     let cancelled = false;
 
@@ -100,7 +98,7 @@ export const PartsCatalogPanel: React.FC = () => {
     };
   }, []);
 
-  // Refresh after user actions.
+  // Refresh the catalogue after user actions.
   const refreshCatalog = async () => {
     setLoading(true);
     setErrorText(null);
@@ -377,3 +375,4 @@ export const PartsCatalogPanel: React.FC = () => {
     </div>
   );
 };
+

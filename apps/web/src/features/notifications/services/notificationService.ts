@@ -1,11 +1,11 @@
+
 import { and, desc, eq } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { notifications } from '@/db/schema';
-type NotificationClient =
-  | typeof db
-  | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+// Accepts the db or a transaction, so callers can write inside their own transaction.
+type NotificationWriter = Pick<typeof db, 'insert'>;
 
 export type InvoiceNotificationEventType =
   | 'invoice_created'
@@ -56,7 +56,7 @@ export async function createInvoiceNotificationRecord(
     invoiceId: string;
     eventType: InvoiceNotificationEventType;
   },
-  client: NotificationClient = db,
+  client: NotificationWriter = db,
 ) {
   const template = invoiceNotificationTemplates[input.eventType];
 
@@ -87,7 +87,7 @@ export async function createInvoiceNotification(
   recipientUserId: string,
   invoiceId: string,
   eventType: InvoiceNotificationEventType,
-  client: NotificationClient = db,
+  client: NotificationWriter = db,
 ) {
   return createInvoiceNotificationRecord(
     { tenantId, recipientUserId, invoiceId, eventType },

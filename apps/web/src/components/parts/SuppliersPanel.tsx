@@ -28,8 +28,31 @@ const initialForm: SupplierForm = {
   preferred: false,
 };
 
+const SUPPLIERS_LOAD_ERROR = 'Error syncing vendor data.';
+
 function getErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
+}
+
+async function fetchSuppliers(): Promise<ISupplier[]> {
+  const response = await fetch('/api/suppliers');
+
+  if (!response.ok) {
+    throw new Error('Failed to retrieve supplier database records.');
+  }
+
+  const data: unknown = await response.json();
+
+  if (
+    typeof data !== 'object' ||
+    data === null ||
+    !('suppliers' in data) ||
+    !Array.isArray(data.suppliers)
+  ) {
+    throw new Error('The suppliers API returned an invalid response.');
+  }
+
+  return data.suppliers as ISupplier[];
 }
 
 export const SuppliersPanel: React.FC = () => {
@@ -39,29 +62,7 @@ export const SuppliersPanel: React.FC = () => {
   const [isPending, setIsPending] = useState(false);
   const [form, setForm] = useState<SupplierForm>(initialForm);
 
-  // Fetch supplier data without synchronously updating component state.
-  const fetchSuppliers = async (): Promise<ISupplier[]> => {
-    const response = await fetch('/api/suppliers');
-
-    if (!response.ok) {
-      throw new Error('Failed to retrieve supplier database records.');
-    }
-
-    const data: unknown = await response.json();
-
-    if (
-      typeof data !== 'object' ||
-      data === null ||
-      !('suppliers' in data) ||
-      !Array.isArray(data.suppliers)
-    ) {
-      throw new Error('The suppliers API returned an invalid response.');
-    }
-
-    return data.suppliers as ISupplier[];
-  };
-
-  // Initial load.
+  // Load supplier data once when the component mounts.
   useEffect(() => {
     let cancelled = false;
 
@@ -75,9 +76,7 @@ export const SuppliersPanel: React.FC = () => {
         }
       } catch (error: unknown) {
         if (!cancelled) {
-          setErrorText(
-            getErrorMessage(error, 'Error syncing vendor data.'),
-          );
+          setErrorText(getErrorMessage(error, SUPPLIERS_LOAD_ERROR));
         }
       } finally {
         if (!cancelled) {
@@ -93,7 +92,7 @@ export const SuppliersPanel: React.FC = () => {
     };
   }, []);
 
-  // Refresh after a supplier is created.
+  // Refresh the list after a supplier has been created.
   const loadSuppliers = async () => {
     setLoading(true);
     setErrorText(null);
@@ -102,9 +101,7 @@ export const SuppliersPanel: React.FC = () => {
       const supplierRecords = await fetchSuppliers();
       setSuppliers(supplierRecords);
     } catch (error: unknown) {
-      setErrorText(
-        getErrorMessage(error, 'Error syncing vendor data.'),
-      );
+      setErrorText(getErrorMessage(error, SUPPLIERS_LOAD_ERROR));
     } finally {
       setLoading(false);
     }
@@ -114,7 +111,6 @@ export const SuppliersPanel: React.FC = () => {
     event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
   ) => {
     const { name, value, type } = event.target;
-
     const finalValue =
       type === 'checkbox'
         ? (event.target as HTMLInputElement).checked
@@ -147,9 +143,7 @@ export const SuppliersPanel: React.FC = () => {
       setForm(initialForm);
       await loadSuppliers();
     } catch (error: unknown) {
-      setErrorText(
-        getErrorMessage(error, 'Failed to save vendor.'),
-      );
+      setErrorText(getErrorMessage(error, 'Failed to save vendor.'));
     } finally {
       setIsPending(false);
     }
@@ -164,7 +158,7 @@ export const SuppliersPanel: React.FC = () => {
           marginBottom: '14px',
         }}
       >
-        Vendor & Supplier Profile Registry
+        Vendor &amp; Supplier Profile Registry
       </h2>
 
       {errorText && (
@@ -334,4 +328,3 @@ export const SuppliersPanel: React.FC = () => {
     </div>
   );
 };
-
