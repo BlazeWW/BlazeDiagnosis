@@ -5,13 +5,15 @@ import {
 } from '@/features/customers/services/customerService';
 import { apiCreated, apiOk, handleApiError } from '@/lib/api/response';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
-import { TenantAccessError } from '@/lib/authorization/guards';
+import { TenantAccessError, requireTenantPermission } from '@/lib/authorization/guards';
 
 const routeName = '/api/customers';
 
 export async function GET(request: Request) {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'customers.read');
+
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q') ?? '';
     const customers = await searchCustomers(tenant.tenantId, query);
@@ -25,6 +27,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'customers.write');
+
     const rawBody = await request.json();
 
     if (rawBody.tenantId && rawBody.tenantId !== tenant.tenantId) {

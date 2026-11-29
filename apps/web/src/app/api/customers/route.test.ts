@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
 
-import { TenantAccessError } from '@/lib/authorization/guards';
-
 const tenantContextMock = vi.hoisted(() => ({
   requireTenantContext: vi.fn(),
 }));
@@ -11,21 +9,23 @@ const customerServiceMock = vi.hoisted(() => ({
   createCustomer: vi.fn(),
   searchCustomers: vi.fn(),
 }));
+const guardsMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
+  TenantAccessError: class TenantAccessError extends Error {},
+}));
 
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
-vi.mock(
-  '@/features/customers/services/customerService',
-  () => customerServiceMock,
-);
+vi.mock('@/features/customers/services/customerService', () => customerServiceMock);
+vi.mock('@/lib/authorization/guards', () => guardsMock);
 
 import { GET, POST } from './route';
-
 describe('/api/customers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tenantContextMock.requireTenantContext.mockResolvedValue({
       tenantId: 'tenant-1',
     });
+    guardsMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
   it('returns customers using tenant context and search query', async () => {
@@ -94,7 +94,7 @@ describe('/api/customers', () => {
 
   it('rejects requests when tenant access is denied', async () => {
     tenantContextMock.requireTenantContext.mockRejectedValue(
-      new TenantAccessError(),
+  new guardsMock.TenantAccessError(),
     );
 
     const response = await GET(new Request('http://localhost/api/customers'));

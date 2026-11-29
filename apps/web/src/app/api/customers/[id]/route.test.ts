@@ -10,12 +10,14 @@ const customerServiceMock = vi.hoisted(() => ({
   getCustomerById: vi.fn(),
   updateCustomer: vi.fn(),
 }));
+const guardsMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
+  TenantAccessError: class TenantAccessError extends Error {},
+}));
 
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
-vi.mock(
-  '@/features/customers/services/customerService',
-  () => customerServiceMock,
-);
+vi.mock('@/features/customers/services/customerService', () => customerServiceMock);
+vi.mock('@/lib/authorization/guards', () => guardsMock);
 
 import { DELETE, GET, PATCH } from './route';
 
@@ -25,6 +27,7 @@ describe('/api/customers/[id]', () => {
     tenantContextMock.requireTenantContext.mockResolvedValue({
       tenantId: 'tenant-1',
     });
+    guardsMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
   it('returns one customer by ID', async () => {
