@@ -121,6 +121,13 @@ export function CustomerVehicleWizard() {
 
       const payload = await response.json();
 
+      if (!response.ok) {
+        throw new Error(
+          payload?.error?.message ??
+          'VIN lookup failed.'
+        );
+      }
+
       const result = payload.data;
     
 
