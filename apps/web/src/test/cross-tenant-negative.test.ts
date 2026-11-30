@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// 1. STUB ENV VARS FIRST (Must be before any route imports)
 vi.hoisted(() => {
   process.env.AUTH0_DOMAIN = 'test.auth0.com';
   process.env.AUTH0_AUDIENCE = 'test-audience';
@@ -9,7 +8,6 @@ vi.hoisted(() => {
 
 import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
 
-// --- Fixtures ---
 const TENANT_A = '00000000-0000-0000-0000-000000000001';
 const TENANT_A_CUSTOMER_ID = '00000000-0000-0000-0000-000000000002';
 const TENANT_A_VEHICLE_ID = '00000000-0000-0000-0000-000000000003';
@@ -18,6 +16,9 @@ const TENANT_B_VEHICLE_ID = '00000000-0000-0000-0000-000000000098';
 
 const tenantContextMock = vi.hoisted(() => ({
   requireTenantContext: vi.fn(),
+}));
+const guardsMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
 }));
 const customerServiceMock = vi.hoisted(() => ({
   getCustomerById: vi.fn(),
@@ -30,7 +31,6 @@ const vehicleServiceMock = vi.hoisted(() => ({
   deleteVehicle: vi.fn(),
 }));
 
-// 2. Mock DB client
 vi.mock('@/db/client', () => ({
   db: {
     select: vi.fn(),
@@ -42,15 +42,17 @@ vi.mock('@/db/client', () => ({
   },
 }));
 
-// 3. Mock auth verify
 vi.mock('@/lib/auth/verify', () => ({
   verifyAuth0Token: vi.fn().mockResolvedValue({ payload: { sub: 'user-1' } }),
 }));
 
-// 4. Mock tenant context and services
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
 vi.mock('@/features/customers/services/customerService', () => customerServiceMock);
 vi.mock('@/features/vehicles/services/vehicleService', () => vehicleServiceMock);
+vi.mock('@/lib/authorization/guards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/authorization/guards')>()),
+  ...guardsMock,
+}));
 
 import {
   GET as getCustomer,
@@ -69,9 +71,9 @@ describe('BD-058: Cross-tenant negative tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tenantContextMock.requireTenantContext.mockResolvedValue({ tenantId: TENANT_A });
+    guardsMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
-  // ---------- /api/customers/[id] ----------
   describe('/api/customers/[id]', () => {
     it('rejects GET of another tenant\'s customer (404)', async () => {
       customerServiceMock.getCustomerById.mockResolvedValueOnce(null);
@@ -91,7 +93,6 @@ describe('BD-058: Cross-tenant negative tests', () => {
     });
 
     it('rejects PATCH of another tenant\'s customer', async () => {
-      // Service should throw or return null when tenant scoping fails.
       customerServiceMock.updateCustomer.mockRejectedValueOnce(
         new Error('Customer not found'),
       );
@@ -103,7 +104,6 @@ describe('BD-058: Cross-tenant negative tests', () => {
         ctx(TENANT_B_CUSTOMER_ID),
       );
 
-      // Error response (4xx/5xx), not success
       expect(response.status).toBeGreaterThanOrEqual(400);
       expect(customerServiceMock.updateCustomer).toHaveBeenCalledWith(
         TENANT_A,
@@ -152,7 +152,6 @@ describe('BD-058: Cross-tenant negative tests', () => {
     });
   });
 
-  // ---------- /api/vehicles/[id] ----------
   describe('/api/vehicles/[id]', () => {
     it('rejects GET of another tenant\'s vehicle (404)', async () => {
       vehicleServiceMock.getVehicleById.mockResolvedValueOnce(null);
