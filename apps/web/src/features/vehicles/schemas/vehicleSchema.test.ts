@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createVehicleSchema } from './vehicleSchema';
+import { createVehicleSchema, updateVehicleSchema } from './vehicleSchema';
 
 const validCustomerId = '11111111-1111-4111-8111-111111111111';
 
@@ -11,11 +11,20 @@ describe('createVehicleSchema', () => {
         make: 'Toyota',
         model: 'Corolla',
         primaryCustomerId: validCustomerId,
+        vin: 'WBADT43452G915206',
       }),
     ).toMatchObject({
       make: 'Toyota',
       model: 'Corolla',
       primaryCustomerId: validCustomerId,
+      vin: 'WBADT43452G915206',
+
+    });
+  });
+
+  it('accepts a valid partial vehicle update', () => {
+    expect(updateVehicleSchema.parse({ color: 'White' })).toEqual({
+      color: 'White',
     });
   });
 
@@ -26,6 +35,7 @@ describe('createVehicleSchema', () => {
         model: 'Corolla',
         primaryCustomerId: 'not-a-uuid',
         year: 1800,
+        vin : '1234'
       }),
     ).toThrow();
   });
