@@ -5,7 +5,6 @@ import {
 } from '@/features/customers/services/customerService';
 import { apiCreated, apiOk, handleApiError } from '@/lib/api/response';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
-import { TenantAccessError } from '@/lib/authorization/guards';
 
 const routeName = '/api/customers';
 
@@ -14,7 +13,15 @@ export async function GET(request: Request) {
     const tenant = await requireTenantContext();
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q') ?? '';
-    const customers = await searchCustomers(tenant.tenantId, query);
+    const page = Number(searchParams.get('page') ?? '1');
+    const pageSize = Number(searchParams.get('pageSize') ?? '10');
+
+    const customers = await searchCustomers(
+      tenant.tenantId,
+      query,
+      page,
+      pageSize,
+    );
 
     return apiOk({ customers }, { meta: { count: customers.length } });
   } catch (error) {
@@ -25,13 +32,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const tenant = await requireTenantContext();
-    const rawBody = await request.json();
-
-    if (rawBody.tenantId && rawBody.tenantId !== tenant.tenantId) {
-      throw new TenantAccessError('Submitted tenant ID conflicts with authenticated session tenant.');
-    }
-
-    const input = createCustomerSchema.parse(rawBody);
+    const input = createCustomerSchema.parse(await request.json());
     const customer = await createCustomer(tenant.tenantId, input);
 
     return apiCreated({ customer });

@@ -11,6 +11,7 @@ export function ResponsiveTable({
   return (
     <div
       className={cn(
+
         'w-full overflow-x-auto rounded-xl border border-border bg-card p-px',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
         className,
@@ -20,7 +21,7 @@ export function ResponsiveTable({
       tabIndex={0}
       {...props}
     >
-      <table className="w-full min-w-180 border-collapse text-left text-sm">
+      <table className="w-full min-w-[720px] border-collapse text-left text-sm">
         {children}
       </table>
     </div>

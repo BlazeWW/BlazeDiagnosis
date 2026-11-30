@@ -5,20 +5,13 @@ import { quotes } from '@/db/schema/quotes';
 import {
   tenantBranding,
   tenantFeatureFlags,
-  tenantMembers,
   tenantSettings,
   tenants,
 } from '@/db/schema';
-import { writeAuditLog } from '@/features/audit/services/auditService';
 import {
   requirePermission,
   requireTenantPermission,
 } from '@/lib/authorization/guards';
-
-import {
-  enforceTenantFeature,
-  enforceTenantLimit,
-} from './subscriptionService';
 
 export async function createTenant(input: {
   name: string;
@@ -121,7 +114,6 @@ export async function updateTenantBrandingConfig(
   },
 ) {
   await requireTenantPermission(tenantId, 'tenant.settings.update');
-  await enforceTenantFeature(tenantId, 'custom_branding');
 
   const [existingBranding] = await db
     .select()

@@ -1,3 +1,4 @@
+import { CircleDollarSign, FileClock, PackageSearch, Wrench } from 'lucide-react';
 import { Suspense } from 'react';
 
 import { AppShell } from '@/components/common/appShell';

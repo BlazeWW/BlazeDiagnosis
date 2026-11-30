@@ -78,7 +78,6 @@ export function handleApiError(route: string, error: unknown) {
   if (error instanceof ZodError) {
     return apiValidationError(error);
   }
-
   // Preserve existing API request errors such as 404/409.
   if (error instanceof ApiRequestError) {
     return apiError(error.code, error.message, error.status);
@@ -123,18 +122,6 @@ export function requireSearchParam(
   }
 
   return value;
-}
-
-// Thrown by services for client mistakes (missing record, invalid reference) so routes answer 4xx, not 500.
-export class ApiRequestError extends Error {
-  constructor(
-    public readonly code: ApiErrorCode,
-    public readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ApiRequestError';
-  }
 }
 
 export class MissingSearchParamError extends Error {

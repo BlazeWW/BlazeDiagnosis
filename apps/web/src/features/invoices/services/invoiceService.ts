@@ -11,7 +11,6 @@ import { allocateInvoiceNumber } from './invoiceNumbering';
 
 /** Quote statuses that may be invoiced (BD-027; pending technical-lead confirmation). */
 const INVOICEABLE_STATUSES: string[] = ['approved', 'partially_approved'];
-
 /**
  * Service: issue an invoice from an approved quote (BD-027).
  *
@@ -108,6 +107,7 @@ export async function createInvoiceFromApprovedQuote(
         tenantId,
         jobCardId: quote.jobCardId,
         customerId: quote.customerId,
+
         quoteId,
         invoiceNumber,
         status: 'issued',
@@ -158,7 +158,7 @@ export async function createInvoiceFromApprovedQuote(
           invoiceId: invoice.id,
           eventType: 'invoice_created',
         },
-        tx, // Shared transaction context
+        tx as any, // Shared transaction context
       );
     }
 

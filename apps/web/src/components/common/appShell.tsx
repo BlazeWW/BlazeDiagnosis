@@ -1,15 +1,14 @@
-
 'use client';
 
 import type { Route } from 'next';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 
 import { TenantBrandMark } from '@/components/tenant/tenantBrandMark';
 import { ThemeToggle } from '@/components/theme/themeToggle';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { AppShellProps, AppSurface, NavItem } from '@/types/navigation';
+import { usePathname } from 'next/navigation';
 
 import {
   getLocaleFromPathname,
@@ -68,7 +67,7 @@ export function AppShell({
   description,
   surface,
   title,
-}: AppShellProps) {
+}: AppShellProps) { 
   const pathname = usePathname();
   const locale = getLocaleFromPathname(pathname);
   const dashboardHref = `/${locale}/${surface}`;
@@ -80,6 +79,7 @@ export function AppShell({
 
   const isActive = (href: string) =>
     isNavigationItemActive(pathname, href, dashboardHref);
+
 
   return (
     <div className="min-h-screen min-w-0 overflow-x-clip">
@@ -104,6 +104,7 @@ export function AppShell({
             aria-label={`${surfaceLabels[surface]} navigation`}
             className="hidden min-w-0 items-center gap-1 overflow-x-auto rounded-full border border-border/70 bg-muted/50 p-1 lg:flex"
           >
+
             {items.map((item) => {
               const active = isActive(item.href);
 
@@ -171,6 +172,7 @@ export function AppShell({
                   })}
                 </nav>
               </div>
+
             </details>
           </div>
         </div>

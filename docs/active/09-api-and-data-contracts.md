@@ -86,9 +86,6 @@ Scope note: Quote, invoice, and parts-request `[id]` routes do not yet exist in 
 - [ ] `/api/vehicles`
 - [ ] `/api/vehicles/[id]`
 - [ ] `/api/customer-intakes`
-- [x] `/api/job-cards`
-- [x] `/api/service-requests`
-- [x] `/api/service-requests/[id]`
 - [ ] `/api/quotes`
 - [ ] `/api/parts-requests`
 - [ ] `/api/supplier-responses`
@@ -96,10 +93,6 @@ Scope note: Quote, invoice, and parts-request `[id]` routes do not yet exist in 
 - [ ] `/api/parts-orders/[id]`
 - [ ] `/api/parts-orders/[id]/transitions`
 - [ ] `/api/tenant-branding`
-- [ ] `/api/job-cards/[id]/work`
-- [ ] `/api/job-cards/[id]/labour`
-- [ ] `/api/job-cards/[id]/labour/[entryId]`
-- [ ] `/api/job-cards/[id]/notes`
 
 ## Temporary aliases to remove later
 
@@ -118,7 +111,7 @@ Scope note: Quote, invoice, and parts-request `[id]` routes do not yet exist in 
 - [ ] Quote line item DTO.
 - [ ] Quote approval DTO.
 - [ ] Invoice DTO.
-- [x] Parts request DTO (Validated in `createPartsRequestDraft`).
+- [ ] Parts request DTO.
 - [ ] Supplier response DTO.
 - [ ] Purchase order DTO. See `docs/active/purchase-order-lifecycle.md`.
 - [ ] Tenant branding DTO.

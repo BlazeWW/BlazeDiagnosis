@@ -1,11 +1,9 @@
 export type Customer = {
-  email?: string | null;
+  email?: string;
   firstName?: string;
   id: string;
   lastName?: string;
-  notes?: string | null;
-  phone?: string | null;
-  preferredLocale?: string | null;
+  phone?: string;
   status?: string;
 };
 

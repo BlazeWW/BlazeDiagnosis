@@ -1,35 +1,44 @@
-import { calculateDocumentTotals, calculateLineCents } from '@/lib/money/cents';
-import type {
-  QuoteLineItemDraft,
-  QuoteLineTotals,
-  QuoteTotals,
-} from '@/types/quotes';
+import type { QuoteLineItemDraft, QuoteLineTotals, QuoteTotals } from '@/types/quotes';
 
-// Maths happens in whole cents (see lib/money/cents.ts). Dividing by 100 is only for display.
-const centsToRand = (cents: number) => cents / 100;
+function toMoney(value: number) {
+  return Math.round((Number.isFinite(value) ? value : 0) * 100) / 100;
+}
 
-export function calculateQuoteLineTotals(
-  lineItem: QuoteLineItemDraft,
-): QuoteLineTotals {
-  const line = calculateLineCents(lineItem);
+export function calculateQuoteLineTotals(lineItem: QuoteLineItemDraft): QuoteLineTotals {
+  const quantity = Math.max(0, lineItem.quantity || 0);
+  const unitPrice = Math.max(0, lineItem.unitPrice || 0);
+  const discount = Math.max(0, lineItem.discount || 0);
+  const taxRate = Math.max(0, lineItem.taxRate || 0);
+  const subtotal = toMoney(quantity * unitPrice);
+  const discountApplied = toMoney(Math.min(discount, subtotal));
+  const taxableAmount = Math.max(0, subtotal - discountApplied);
+  const tax = toMoney(taxableAmount * (taxRate / 100));
 
   return {
-    discount: centsToRand(line.discount),
-    lineTotal: centsToRand(line.total),
-    subtotal: centsToRand(line.subtotal),
-    tax: centsToRand(line.tax),
+    discount: discountApplied,
+    lineTotal: toMoney(taxableAmount + tax),
+    subtotal,
+    tax,
   };
 }
 
-export function calculateQuoteTotals(
-  lineItems: QuoteLineItemDraft[],
-): QuoteTotals {
-  const totals = calculateDocumentTotals(lineItems);
+export function calculateQuoteTotals(lineItems: QuoteLineItemDraft[]): QuoteTotals {
+  return lineItems.reduce<QuoteTotals>(
+    (totals, lineItem) => {
+      const lineTotals = calculateQuoteLineTotals(lineItem);
 
-  return {
-    discountTotal: centsToRand(totals.discountTotal),
-    subtotal: centsToRand(totals.subtotal),
-    taxTotal: centsToRand(totals.taxTotal),
-    total: centsToRand(totals.total),
-  };
+      return {
+        discountTotal: toMoney(totals.discountTotal + lineTotals.discount),
+        subtotal: toMoney(totals.subtotal + lineTotals.subtotal),
+        taxTotal: toMoney(totals.taxTotal + lineTotals.tax),
+        total: toMoney(totals.total + lineTotals.lineTotal),
+      };
+    },
+    {
+      discountTotal: 0,
+      subtotal: 0,
+      taxTotal: 0,
+      total: 0,
+    },
+  );
 }
