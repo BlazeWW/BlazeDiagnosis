@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *, [data-theme='dark'], [data-theme='dark'] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -137,4 +138,10 @@ body {
     radial-gradient(circle at top left, rgb(251 146 60 / 12%), transparent 28rem),
     radial-gradient(circle at bottom right, rgb(56 189 248 / 9%), transparent 30rem),
     var(--background);
+}
+*/Added rule to text primary foreground and html to ensure light mode text stays visible*/
+
+html .text-primary-foreground[style*="background"],
+html .text-primary-foreground[style*="background"] * {
+  color: #fff;
 }
