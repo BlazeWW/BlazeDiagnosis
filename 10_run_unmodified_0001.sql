@@ -1,0 +1,4 @@
+-- Scenario B step 1: run the REPO's 0001 against the fixture. EXPECTED RESULT: FAILS.
+-- (The rehearse script applies apps/web/drizzle/0001_graceful_tag.sql directly; this file is a note.)
+-- Expected error: column "tenant_id" of relation "users" contains null values
+-- Why: ADD COLUMN ... NOT NULL with no DEFAULT on a table that already has rows.
