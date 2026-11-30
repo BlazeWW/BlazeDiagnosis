@@ -9,12 +9,25 @@ vi.hoisted(() => {
 
 import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
 
-// --- Fixtures ---
-const TENANT_A = '00000000-0000-0000-0000-000000000001';
-const TENANT_A_CUSTOMER_ID = '00000000-0000-0000-0000-000000000002';
-const TENANT_A_VEHICLE_ID = '00000000-0000-0000-0000-000000000003';
-const TENANT_B_CUSTOMER_ID = '00000000-0000-0000-0000-000000000099';
-const TENANT_B_VEHICLE_ID = '00000000-0000-0000-0000-000000000098';
+import { createCustomerFixture } from '@/test/fixtures/customer.fixtures';
+import { createVehicleFixture } from '@/test/fixtures/vehicle.fixtures';
+import { TENANT_A_ID, TENANT_B_ID } from '@/test/fixtures/tenant.fixtures';
+
+// --- Shared fixtures ---
+const TENANT_A = TENANT_A_ID;
+
+const TENANT_A_CUSTOMER_ID = createCustomerFixture().id;
+const TENANT_A_VEHICLE_ID = createVehicleFixture().id;
+
+const TENANT_B_CUSTOMER_ID = createCustomerFixture({
+  id: '00000000-0000-0000-0000-000000000099',
+  tenantId: TENANT_B_ID,
+}).id;
+
+const TENANT_B_VEHICLE_ID = createVehicleFixture({
+  id: '00000000-0000-0000-0000-000000000098',
+  tenantId: TENANT_B_ID,
+}).id;
 
 const tenantContextMock = vi.hoisted(() => ({
   requireTenantContext: vi.fn(),
