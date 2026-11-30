@@ -482,3 +482,36 @@ Tests: `apps/web/src/components/forms/supplierResponseForm.test.tsx` (4 tests) �
 
 ### Out of scope
 - Populated-state UI requires a real DB with a customer linked to the signed-in Auth0 subject (seed script is a follow-up). Signed-out/not-linked/error states are verified via dev server.
+
+## Authorization matrix (BD-060)
+
+Every API route resolves tenant context server-side via `requireTenantContext()` and enforces permissions via `requireTenantPermission()`. Client-supplied `tenantId` is rejected where present.
+
+### Customers
+| Method | Route | Permission | Tenant-scoped | Zod validation |
+|---|---|---|---|---|
+| GET | `/api/customers` | `customers.read` | ✅ | N/A |
+| POST | `/api/customers` | `customers.write` | ✅ | `createCustomerSchema` |
+| GET | `/api/customers/[id]` | `customers.read` | ✅ | N/A |
+| PATCH | `/api/customers/[id]` | `customers.write` | ✅ | `updateCustomerSchema` |
+| DELETE | `/api/customers/[id]` | `customers.write` | ✅ | N/A |
+
+### Vehicles
+| Method | Route | Permission | Tenant-scoped | Zod validation |
+|---|---|---|---|---|
+| GET | `/api/vehicles` | `vehicles.read` | ✅ | N/A |
+| POST | `/api/vehicles` | `vehicles.write` | ✅ | `createVehicleSchema` |
+| GET | `/api/vehicles/[id]` | `vehicles.read` | ✅ | N/A |
+| PATCH | `/api/vehicles/[id]` | `vehicles.write` | ✅ | `updateVehicleSchema` |
+| DELETE | `/api/vehicles/[id]` | `vehicles.write` | ✅ | N/A |
+
+### Quotes
+| Method | Route | Permission | Tenant-scoped | Zod validation |
+|---|---|---|---|---|
+| GET | `/api/quotes` | `quotes.create` | ✅ | N/A |
+| POST | `/api/quotes` | `quotes.create` | ✅ | `createQuoteSchema` |
+
+### Notes
+- `quotes.view` does not exist in `roles.ts` — both GET and POST use `quotes.create` until a read-specific permission is introduced (follow-up).
+- IDOR / cross-tenant access denial is covered by `apps/web/src/test/cross-tenant-negative.test.ts` (BD-058).
+- All new permission tests live alongside their routes as `route.permission.test.ts`.
