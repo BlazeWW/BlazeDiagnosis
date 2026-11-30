@@ -13,7 +13,15 @@ export async function GET(request: Request) {
     const tenant = await requireTenantContext();
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q') ?? '';
-    const customers = await searchCustomers(tenant.tenantId, query);
+    const page = Number(searchParams.get('page') ?? '1');
+    const pageSize = Number(searchParams.get('pageSize') ?? '10');
+
+    const customers = await searchCustomers(
+      tenant.tenantId,
+      query,
+      page,
+      pageSize,
+    );
 
     return apiOk({ customers }, { meta: { count: customers.length } });
   } catch (error) {

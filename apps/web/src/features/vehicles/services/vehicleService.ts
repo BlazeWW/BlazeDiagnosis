@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, ilike, or} from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import {
@@ -107,6 +107,34 @@ export async function listVehiclesForCustomer(
         eq(vehicles.primaryCustomerId, customerId),
       ),
     );
+}
+
+export async function searchVehicles(tenantId: string, query: string, page = 1, pageSize = 10) {
+  await requireTenantPermission(tenantId, 'vehicles.read');
+
+  return db
+    .select()
+    .from(vehicles)
+    .where(
+      and(
+        eq(vehicles.tenantId, tenantId),
+        eq(vehicles.isArchived, false),
+        query
+          ? or(
+              ilike(vehicles.make, `%${query}%`),
+              ilike(vehicles.model, `%${query}%`),
+              ilike(vehicles.vin, `%${query}%`),
+              ilike(vehicles.registrationNumber, `%${query}%`)
+            )
+          : undefined
+      )
+    )
+    .orderBy(
+      asc(vehicles.make),
+      asc(vehicles.model)
+    )
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
 }
 
 export async function getVehicleById(tenantId: string, vehicleId: string) {

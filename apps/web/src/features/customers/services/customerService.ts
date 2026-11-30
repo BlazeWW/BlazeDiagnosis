@@ -1,4 +1,4 @@
-import { and, eq, ilike, or } from 'drizzle-orm';
+import { and, asc, eq, ilike, or } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { customers } from '@/db/schema';
@@ -57,7 +57,7 @@ export async function createCustomer(
   return customer;
 }
 
-export async function searchCustomers(tenantId: string, query: string) {
+export async function searchCustomers(tenantId: string, query: string , page = 1, pageSize = 10) {
   await requireTenantPermission(tenantId, 'customers.read');
 
   return db
@@ -66,6 +66,7 @@ export async function searchCustomers(tenantId: string, query: string) {
     .where(
       and(
         eq(customers.tenantId, tenantId),
+        eq(customers.isArchived, false),
         query
           ? or(
               ilike(customers.firstName, `%${query}%`),
@@ -73,8 +74,14 @@ export async function searchCustomers(tenantId: string, query: string) {
               ilike(customers.email, `%${query}%`),
             )
           : undefined,
-      ),
-    );
+        ),
+      )
+      .orderBy(
+        asc(customers.lastName),
+        asc(customers.firstName),
+      )
+      .limit(pageSize)
+      .offset((page - 1) * pageSize);
 }
 
 export async function getCustomerById(tenantId: string, customerId: string) {
