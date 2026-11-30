@@ -1,6 +1,14 @@
 import type { ApiResponse } from '@/types/api';
 import type { Customer } from '@/types/customers';
-import type { EligibleStaffMember, JobCardRecord } from '@/types/jobCards';
+import type {
+  EligibleStaffMember,
+  JobCardRecord,
+  JobWork,
+  ServiceRequestRecord,
+  StaffJobNote,
+  StaffLabourEntry,
+  WorkVisibility,
+} from '@/types/jobCards';
 import type { VehicleRecord, VehicleServiceHistory } from '@/types/vehicles';
 
 type RequestOptions = RequestInit & {
@@ -148,6 +156,13 @@ export async function fetchJobCards() {
   });
 }
 
+export async function fetchServiceRequests() {
+  return requestJson<{ serviceRequests: ServiceRequestRecord[] }>(
+    '/api/service-requests',
+    { errorMessage: 'Failed to fetch service requests.' },
+  );
+}
+
 export async function fetchEligibleStaff() {
   return requestJson<{ staff: EligibleStaffMember[] }>('/api/job-cards/staff', {
     errorMessage: 'Failed to load staff members.',
@@ -165,6 +180,48 @@ export async function assignJobStaff(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(assignments),
       errorMessage: 'Failed to save assignment.',
+    },
+  );
+}
+
+export async function fetchJobWork(jobCardId: string) {
+  return requestJson<{ work: JobWork }>(`/api/job-cards/${jobCardId}/work`, {
+    errorMessage: 'Failed to load labour and notes.',
+  });
+}
+
+export async function addLabourEntry(
+  jobCardId: string,
+  entry: {
+    technicianId: string;
+    startedAt: string;
+    endedAt: string;
+    note?: string;
+    visibility: WorkVisibility;
+  },
+) {
+  return requestJson<{ labourEntry: StaffLabourEntry }>(
+    `/api/job-cards/${jobCardId}/labour`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entry),
+      errorMessage: 'Failed to log labour.',
+    },
+  );
+}
+
+export async function addJobNote(
+  jobCardId: string,
+  note: { body: string; visibility: WorkVisibility },
+) {
+  return requestJson<{ note: StaffJobNote }>(
+    `/api/job-cards/${jobCardId}/notes`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(note),
+      errorMessage: 'Failed to add note.',
     },
   );
 }
