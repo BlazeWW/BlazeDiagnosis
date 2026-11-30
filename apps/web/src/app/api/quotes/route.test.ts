@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
 
-import { TenantAccessError } from '@/lib/authorization/guards';
-
 const tenantContextMock = vi.hoisted(() => ({
   requireTenantContext: vi.fn(),
 }));
@@ -12,9 +10,14 @@ const quoteServiceMock = vi.hoisted(() => ({
   createQuoteFromJobCard: vi.fn(),
   getQuotes: vi.fn(),
 }));
+const guardsMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
+  TenantAccessError: class TenantAccessError extends Error {},
+}));
 
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
 vi.mock('@/features/quotes', () => quoteServiceMock);
+vi.mock('@/lib/authorization/guards', () => guardsMock);
 
 import { GET, POST } from './route';
 
@@ -24,6 +27,7 @@ describe('/api/quotes', () => {
     tenantContextMock.requireTenantContext.mockResolvedValue({
       tenantId: 'tenant-1',
     });
+    guardsMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
   it('returns quotes in the standardized list envelope', async () => {
@@ -98,7 +102,7 @@ describe('/api/quotes', () => {
 
   it('rejects requests when tenant access is denied', async () => {
     tenantContextMock.requireTenantContext.mockRejectedValue(
-      new TenantAccessError(),
+      new guardsMock.TenantAccessError(),
     );
 
     const response = await GET();

@@ -7,7 +7,7 @@ import {
 } from '@/features/quotes';
 import { apiCreated, apiOk, handleApiError } from '@/lib/api/response';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
-import { TenantAccessError } from '@/lib/authorization/guards';
+import { TenantAccessError, requireTenantPermission } from '@/lib/authorization/guards';
 
 const routeName = '/api/quotes';
 
@@ -29,6 +29,8 @@ const createQuoteSchema = z.object({
 export async function GET() {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'quotes.create');
+
     const quotes = await getQuotes(tenant.tenantId);
 
     return apiOk({ quotes }, { meta: { count: quotes.length } });
@@ -40,12 +42,14 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'quotes.create');
+
     const rawBody = await request.json();
 
     if (rawBody.tenantId && rawBody.tenantId !== tenant.tenantId) {
       throw new TenantAccessError('Submitted tenant ID conflicts with authenticated session tenant.');
     }
-    
+
     const input = createQuoteSchema.parse(rawBody);
     const quote = await createQuoteFromJobCard(
       tenant.tenantId,
