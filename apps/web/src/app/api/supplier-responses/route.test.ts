@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
-
 import { TenantAccessError } from '@/lib/authorization/guards';
+import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
 
 const tenantContextMock = vi.hoisted(() => ({
   requireTenantContext: vi.fn(),
@@ -189,6 +188,41 @@ describe('/api/supplier-responses', () => {
         tenantId: 'tenant-1',
       }),
     ]);
+    expect(guardsMock.requireTenantPermission).toHaveBeenCalledWith(
+      'tenant-1',
+      'supplier.requests.respond',
+    );
+  });
+
+  it('rejects supplier response creation when tenant permission is denied', async () => {
+    guardsMock.requireTenantPermission.mockRejectedValueOnce(
+      new TenantAccessError('Tenant is suspended.'),
+    );
+
+    const response = await POST(
+      jsonRequest('http://localhost/api/supplier-responses', {
+        items: [
+          {
+            partId: uuid,
+            partName: 'Brake pads',
+            quantityAvailable: 4,
+            unitPrice: 950,
+          },
+        ],
+        partsRequestId: uuid,
+        subtotal: 950,
+        supplierId: uuid,
+        tax: 142.5,
+        total: 1092.5,
+      }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(dbMock.insert).not.toHaveBeenCalled();
+    expect(guardsMock.requireTenantPermission).toHaveBeenCalledWith(
+      'tenant-1',
+      'supplier.requests.respond',
+    );
   });
 
   it('rejects invalid supplier response payloads', async () => {
@@ -281,5 +315,5 @@ describe('/api/supplier-responses', () => {
 
     expect(response.status).toBe(201);
   });
-  
 });
+

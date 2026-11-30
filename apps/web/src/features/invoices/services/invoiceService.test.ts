@@ -34,7 +34,6 @@ const approvedQuote = {
   status: 'approved',
 };
 
-// One quote line as the database returns it (numbers arrive as strings).
 function line(overrides: Record<string, string> = {}) {
   return {
     category: 'part',
@@ -49,7 +48,6 @@ function line(overrides: Record<string, string> = {}) {
   };
 }
 
-// A fake transaction: the locked quote, any existing invoice for it, then the billable lines.
 function createInvoiceTx(
   lines: Array<Record<string, string>>,
   quote: Record<string, string> = approvedQuote,
@@ -82,8 +80,8 @@ function createInvoiceTx(
       set: vi.fn(() => ({ where: vi.fn(() => Promise.resolve()) })),
     })),
   };
-  dbMock.transaction.mockImplementation((callback) => callback(tx));
 
+  dbMock.transaction.mockImplementation((callback) => callback(tx));
   return { invoiceValues, lineValues, lockFor, tx };
 }
 
@@ -130,15 +128,10 @@ describe('BD-025: invoice totals', () => {
     const { invoiceValues } = createInvoiceTx([
       line({ discount: '10.00', quantity: '2', total: '200.00' }),
     ]);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(invoiceValues).toHaveBeenCalledWith(
       expect.objectContaining({
-        discountTotal: '10.00',
-        subtotal: '200.00',
-        taxTotal: '28.50',
-        total: '218.50',
+        discountTotal: '10.00', subtotal: '200.00', taxTotal: '28.50', total: '218.50',
       }),
     );
   });
@@ -147,9 +140,7 @@ describe('BD-025: invoice totals', () => {
     const { invoiceValues } = createInvoiceTx([
       line({ discount: '80.00', total: '50.00', unitPrice: '50.00' }),
     ]);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(invoiceValues).toHaveBeenCalledWith(
       expect.objectContaining({ discountTotal: '50.00', total: '0.00' }),
     );
@@ -161,9 +152,7 @@ describe('BD-025: invoice totals', () => {
         line({ id: `line-${index}`, total: '0.03', unitPrice: '0.03' }),
       ),
     );
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(invoiceValues).toHaveBeenCalledWith(
       expect.objectContaining({ taxTotal: '0.00', total: '0.30' }),
     );
@@ -173,29 +162,20 @@ describe('BD-025: invoice totals', () => {
     const { invoiceValues } = createInvoiceTx([
       line({ quantity: '3', total: '59.97', unitPrice: '19.99' }),
     ]);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(invoiceValues).toHaveBeenCalledWith(
       expect.objectContaining({ taxTotal: '9.00', total: '68.97' }),
     );
   });
 
   it('invoices only the billable lines of a partially approved quote', async () => {
-    // The SQL filter returns approved and not_required lines; line-2 was declined.
     const { invoiceValues, lineValues } = createInvoiceTx([
       line(),
       line({ id: 'line-3', total: '50.00', unitPrice: '50.00' }),
     ]);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(invoiceValues).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subtotal: '150.00',
-        taxTotal: '22.50',
-        total: '172.50',
-      }),
+      expect.objectContaining({ subtotal: '150.00', taxTotal: '22.50', total: '172.50' }),
     );
     expect(lineValues).toHaveBeenCalledWith([
       expect.objectContaining({ quoteLineItemId: 'line-1' }),
@@ -205,7 +185,6 @@ describe('BD-025: invoice totals', () => {
 
   it('refuses to invoice a quote with no billable lines', async () => {
     createInvoiceTx([]);
-
     await expect(
       createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1'),
     ).rejects.toThrow(
@@ -216,17 +195,10 @@ describe('BD-025: invoice totals', () => {
   it('saves exactly what the shared money module calculates', async () => {
     const lines = [
       line({ discount: '10.00', quantity: '2', total: '200.00' }),
-      line({
-        id: 'line-2',
-        quantity: '1.5',
-        total: '675.00',
-        unitPrice: '450.00',
-      }),
+      line({ id: 'line-2', quantity: '1.5', total: '675.00', unitPrice: '450.00' }),
     ];
     const { invoiceValues } = createInvoiceTx(lines);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     const expected = calculateDocumentTotals(lines);
     expect(invoiceValues).toHaveBeenCalledWith(
       expect.objectContaining({ total: centsToString(expected.total) }),
@@ -237,26 +209,19 @@ describe('BD-025: invoice totals', () => {
 describe('BD-027: issuance rules', () => {
   it('locks the quote row before reading it', async () => {
     const { lockFor } = createInvoiceTx([line()]);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(lockFor).toHaveBeenCalledWith('update');
   });
 
   it('rejects a quote that is not approved', async () => {
     createInvoiceTx([line()], { ...approvedQuote, status: 'draft' });
-
     await expect(
       createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1'),
     ).rejects.toThrow('Only approved quotes can be invoiced.');
   });
 
   it('accepts a partially approved quote', async () => {
-    createInvoiceTx([line()], {
-      ...approvedQuote,
-      status: 'partially_approved',
-    });
-
+    createInvoiceTx([line()], { ...approvedQuote, status: 'partially_approved' });
     await expect(
       createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1'),
     ).resolves.toMatchObject({ id: 'invoice-1' });
@@ -264,9 +229,7 @@ describe('BD-027: issuance rules', () => {
 
   it('saves the quote id, the allocated number and the issued status', async () => {
     const { invoiceValues } = createInvoiceTx([line()]);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(invoiceValues).toHaveBeenCalledWith(
       expect.objectContaining({
         invoiceNumber: 'INV-2026-0001',
@@ -279,13 +242,9 @@ describe('BD-027: issuance rules', () => {
 
   it('allocates the number inside the same transaction', async () => {
     const { tx } = createInvoiceTx([line()]);
-
     await createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1');
-
     expect(numberingMock.allocateInvoiceNumber).toHaveBeenCalledWith(
-      tx,
-      'tenant-1',
-      expect.any(Date),
+      tx, 'tenant-1', expect.any(Date),
     );
   });
 
@@ -293,11 +252,9 @@ describe('BD-027: issuance rules', () => {
     const { tx } = createInvoiceTx([line()], approvedQuote, [
       { id: 'invoice-9', invoiceNumber: 'INV-2026-0009' },
     ]);
-
     await expect(
       createInvoiceFromApprovedQuote('tenant-1', 'quote-1', 'actor-1'),
     ).resolves.toMatchObject({ id: 'invoice-9' });
-
     expect(tx.insert).not.toHaveBeenCalled();
     expect(numberingMock.allocateInvoiceNumber).not.toHaveBeenCalled();
   });

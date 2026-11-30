@@ -208,6 +208,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(
+  tenant.tenantId,
+  'supplier.requests.respond',
+);
     const rawBody = await request.json();
 
     if (rawBody.tenantId && rawBody.tenantId !== tenant.tenantId) {

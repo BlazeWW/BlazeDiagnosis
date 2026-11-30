@@ -20,7 +20,27 @@ vi.mock('@/lib/auth/audit', () => ({
   auditTenantPermissionCheck: vi.fn().mockResolvedValue(undefined),
 }));
 
+
+vi.mock('@/db/client', () => ({
+  db: {
+    select: vi.fn(() => ({
+      from: vi.fn(() => ({
+        where: vi.fn(() => ({
+          limit: vi.fn().mockResolvedValue([
+            {
+              id: '00000000-0000-0000-0000-000000000001',
+              status: 'active',
+            },
+          ]),
+        })),
+      })),
+    })),
+  },
+}));
+
+
 import { requireTenantPermission, TenantAccessError } from '@/lib/authorization/guards';
+
 
 describe('BD-004: Role Permission Matrix & Authorization Guards', () => {
   beforeEach(() => {

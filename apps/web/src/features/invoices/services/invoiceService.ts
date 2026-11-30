@@ -1,29 +1,29 @@
+
 import { and, eq, or } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { invoiceLineItems, invoices, quoteLineItems, quotes } from '@/db/schema';
 import { createInvoiceNotificationRecord } from '@/features/notifications/services/notificationService';
-import writeAudit from '@/lib/auditWriter';
 import { requireTenantPermission } from '@/lib/authorization/guards';
+import writeAudit from '@/lib/auditWriter';
 import { calculateDocumentTotals, centsToString } from '@/lib/money/cents';
 
 import { allocateInvoiceNumber } from './invoiceNumbering';
 
-/** Quote statuses that may be invoiced (BD-027; pending technical-lead confirmation). */
-const INVOICEABLE_STATUSES: string[] = ['approved', 'partially_approved'];
+const INVOICEABLE_STATUSES = ['approved', 'partially_approved'] as const;
 
 /**
- * Service: issue an invoice from an approved quote (BD-027).
+ * Creates an invoice from an approved quote.
  *
- * Runs in one transaction: locks the quote row, returns the existing invoice on a
- * retry, allocates the next per-tenant invoice number, writes the invoice and its
- * lines, locks the quote, and records an audit event and a notification. If any
- * step fails, everything is rolled back.
+ * The quote row is locked for the duration of the transaction. A retry returns
+ * the invoice already associated with the quote. Invoice numbering, invoice
+ * lines, quote locking, audit logging, and notification creation all happen
+ * within the same transaction.
  */
 export async function createInvoiceFromApprovedQuote(
   tenantId: string,
   quoteId: string,
-  userId: string, // Injected to populate the actor metadata for audit tracking
+  userId: string,
   options?: {
     actorUserId?: string;
     notificationRecipientUserId?: string;
@@ -32,8 +32,6 @@ export async function createInvoiceFromApprovedQuote(
   await requireTenantPermission(tenantId, 'invoices.create');
 
   return db.transaction(async (tx) => {
-    // 1. Fetch the quote and lock its row until this transaction ends,
-    //    so a second request for the same quote waits here.
     const [quote] = await tx
       .select()
       .from(quotes)
@@ -45,7 +43,7 @@ export async function createInvoiceFromApprovedQuote(
       throw new Error('Quote not found.');
     }
 
-    // 2. Idempotency: a retried request returns the invoice that already exists.
+    // Idempotency: return the invoice created by an earlier request.
     const [existingInvoice] = await tx
       .select()
       .from(invoices)
@@ -56,19 +54,18 @@ export async function createInvoiceFromApprovedQuote(
       return existingInvoice;
     }
 
-    // 3. Business rules
     if (quote.status === 'locked') {
       throw new Error('This quote has already been processed and locked.');
     }
 
-    if (!INVOICEABLE_STATUSES.includes(quote.status)) {
+    if (!(INVOICEABLE_STATUSES as readonly string[]).includes(quote.status)) {
       throw new Error('Only approved quotes can be invoiced.');
     }
 
     const actorUserId = options?.actorUserId ?? userId;
-    const notificationRecipientUserId = options?.notificationRecipientUserId ?? quote.customerId;
+    const notificationRecipientUserId =
+      options?.notificationRecipientUserId ?? quote.customerId;
 
-    // 4. Only line items that are approved or don't need approval are invoiced
     const billableItems = await tx
       .select()
       .from(quoteLineItems)
@@ -83,11 +80,12 @@ export async function createInvoiceFromApprovedQuote(
         ),
       );
 
-    if (!billableItems.length) {
-      throw new Error('Cannot create an invoice without approved or billable quote items.');
+    if (billableItems.length === 0) {
+      throw new Error(
+        'Cannot create an invoice without approved or billable quote items.',
+      );
     }
 
-    // 5. Totals in whole cents via the shared money module (BD-025)
     const totals = calculateDocumentTotals(
       billableItems.map((item) => ({
         discount: item.discount,
@@ -97,11 +95,10 @@ export async function createInvoiceFromApprovedQuote(
       })),
     );
 
-    // 6. Next per-tenant invoice number, allocated inside this transaction
+    // Allocate a sequential, tenant-scoped invoice number within this transaction.
     const issuedAt = new Date();
     const invoiceNumber = await allocateInvoiceNumber(tx, tenantId, issuedAt);
 
-    // 7. Create the invoice
     const [invoice] = await tx
       .insert(invoices)
       .values({
@@ -119,7 +116,10 @@ export async function createInvoiceFromApprovedQuote(
       })
       .returning();
 
-    // 8. Invoice lines
+    if (!invoice) {
+      throw new Error('Failed to create invoice.');
+    }
+
     await tx.insert(invoiceLineItems).values(
       billableItems.map((item) => ({
         tenantId,
@@ -134,13 +134,11 @@ export async function createInvoiceFromApprovedQuote(
       })),
     );
 
-    // 9. Lock the quote so it can't be invoiced again
     await tx
       .update(quotes)
       .set({ status: 'locked' })
       .where(and(eq(quotes.id, quoteId), eq(quotes.tenantId, tenantId)));
 
-    // 10. Audit record
     await writeAudit.writeAudit({
       userId: actorUserId,
       action: 'CREATE',
@@ -149,7 +147,6 @@ export async function createInvoiceFromApprovedQuote(
       description: `Issued invoice ${invoice.invoiceNumber} from quote ${quoteId}. Total: R${invoice.total}`,
     });
 
-    // 11. Notification, inside the same transaction
     if (notificationRecipientUserId) {
       await createInvoiceNotificationRecord(
         {
@@ -158,7 +155,7 @@ export async function createInvoiceFromApprovedQuote(
           invoiceId: invoice.id,
           eventType: 'invoice_created',
         },
-        tx, // Shared transaction context
+        tx,
       );
     }
 
