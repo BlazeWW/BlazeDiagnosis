@@ -482,3 +482,33 @@ Tests: `apps/web/src/components/forms/supplierResponseForm.test.tsx` (4 tests) �
 
 ### Out of scope
 - Populated-state UI requires a real DB with a customer linked to the signed-in Auth0 subject (seed script is a follow-up). Signed-out/not-linked/error states are verified via dev server.
+
+## Private uploads and data exposure (BD-062)
+
+### Data-flow map
+
+| Surface | Table | Access control | Verified by |
+|---|---|---|---|
+| Diagnostic evidence files | `files` | `evidencePolicy.authorizeEvidenceRead` (tenant + customer + visibility + guessed-ID rejection) | `diagnostic-evidence.test.ts` |
+| Chat messages | `chatMessages` | `visibleMessagesFor(participantType)` — customer sees `customer`, supplier sees `supplier`, staff sees all | `chatService.test.ts` |
+| Parts catalog (supplier cost) | `parts` | `requireTenantPermission(tenantId, 'parts.request')` on GET/POST | `parts-requests/route.permission.test.ts` |
+| Service history notes | `jobNotes` | `visibility === 'customer'` filter in `serviceHistorySerializer` | `serviceHistorySerializer.test.ts` |
+| Job work (labour + notes) | `jobLabourEntries`, `jobNotes` | `serializeJobWork` audience filter | `jobWorkSerializers` |
+
+### Fix applied
+`/api/parts-requests` GET/POST now require `parts.request` permission. Previously any tenant member could read the full parts catalog including `costPrice` (supplier commercial data).
+
+### Verified safe (no code change needed)
+- **Diagnostic evidence:** `authorizeEvidenceRead` rejects guessed IDs, cross-tenant access, and internal-visibility records for customer callers.
+- **Chat:** `listChatMessages` filters by participant type; internal messages never reach customers or suppliers.
+- **Service history:** `toCustomerServiceHistoryItem` whitelists fields and filters notes to `visibility === 'customer'`.
+- **Job work:** `serializeJobWork` drops internal labour and notes for customer audience.
+
+### Remediation recommendations (for when real file storage is wired)
+1. Apply `evidencePolicy.validateEvidenceUpload` (MIME + size) and `authorizeEvidenceRead` (tenant + customer + visibility) to **every** file download route.
+2. Use signed, short-lived URLs rather than public storage keys — `files.storageKey` must never be exposed to clients.
+3. Add directory-traversal protection (reject `..` and absolute paths in storage keys).
+4. Add a denial test for guessed file IDs on the download route once it exists.
+
+### Out of scope
+- Real file-upload end-to-end testing — blocked on storage infrastructure (`UPLOAD_STORAGE_DRIVER=local` exists but no S3/blob adapter). All access-control logic is testable with fixtures and is covered above.
