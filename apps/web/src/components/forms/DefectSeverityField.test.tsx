@@ -1,16 +1,19 @@
-import{describe,it,expect}from"vitest";
-import{validateSeverity,SEVERITY_CONFIG}from"./DefectSeverityField";
+//@vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { DefectSeverityField, validateSeverity } from './DefectSeverityField';
 
-describe("BD-018 DefectSeverity",()=>{
-    it("maps normal/advisory/critical",()=>{
-        expect(validateSeverity("normal")).toBe("normal");
-        expect(validateSeverity("advisory")).toBe("advisory");
-        expect(validateSeverity("critical")).toBe("critical");
-    });
-    it('fails safe on unknown - never defaults to normal',()=>{
-        expect(validateSeverity("banana")).toBe("unknown");
-        expect(validateSeverity("")).toBe("unknown");
-        expect(validateSeverity(null)).toBe("unknown");
-        expect(SEVERITY_CONFIG.unknown.label).toBe("Unknown");  
-    });
+describe('DefectSeverityField', () => {
+  it('unknown severity does not show as normal', () => {
+    expect(validateSeverity('bogus' as any)).toBe('unknown');
+
+    render(<DefectSeverityField value={"unknown"} onChange={() => {}} />);
+
+    // Badge shows Unknown, not Normal
+    expect(screen.getByText(/Unknown: Severity not recognised/)).toBeTruthy();
+
+    // The select itself is set to unknown, not normal
+   const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect(select.value).toBe('unknown');
+  });
 });

@@ -50,8 +50,8 @@ export function DefectSeverityBadge({ severity }: { severity: string | null | un
 }
 
 type Props = {
-  value: DefectSeverity | "";
-  onChange: (value: DefectSeverity) => void;
+  value: DefectSeverity | UnknownSeverity | "";
+  onChange: (value: DefectSeverity | UnknownSeverity) => void;
   error?: string;
 };
 
@@ -73,6 +73,7 @@ export function DefectSeverityField({ value, onChange, error }: Props) {
         <option value="normal">Normal</option>
         <option value="advisory">Advisory</option>
         <option value="critical">Critical</option>
+        <option value="unknown">Unknown</option>
       </select>
       {value && <DefectSeverityBadge severity={value} />}
       {/* Example of fail-safe: unknown never looks like normal */}

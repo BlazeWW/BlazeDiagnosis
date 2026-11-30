@@ -10,6 +10,7 @@ import {
 } from '@/components/common/featureDashboard';
 import { Button } from '@/components/ui/button';
 import { stationChecklist, stationJobRecords } from '@/lib/sampleWorkflows';
+import { DefectForm } from '@/components/forms/DefectForm';
 
 export default function StationJobCardsPage() {
   return (
@@ -46,6 +47,10 @@ export default function StationJobCardsPage() {
         items={stationChecklist}
         title="Job-card implementation checklist"
       />
+     
+      <DefectForm jobCardId="demo-job-card" 
+      />
+
     </AppShell>
   );
 }
