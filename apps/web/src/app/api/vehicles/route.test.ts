@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
 
-import { TenantAccessError } from '@/lib/authorization/guards';
-
 const tenantContextMock = vi.hoisted(() => ({
   requireTenantContext: vi.fn(),
 }));
@@ -13,6 +11,10 @@ const vehicleServiceMock = vi.hoisted(() => ({
 const dbMock = vi.hoisted(() => ({
   select: vi.fn(),
 }));
+const guardsMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
+  TenantAccessError: class TenantAccessError extends Error {},
+}));
 
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
 vi.mock(
@@ -20,6 +22,7 @@ vi.mock(
   () => vehicleServiceMock,
 );
 vi.mock('@/db/client', () => ({ db: dbMock }));
+vi.mock('@/lib/authorization/guards', () => guardsMock);
 
 import { GET, POST } from './route';
 
@@ -31,6 +34,7 @@ describe('/api/vehicles', () => {
     tenantContextMock.requireTenantContext.mockResolvedValue({
       tenantId: 'tenant-1',
     });
+    guardsMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
   it('returns tenant vehicles', async () => {
@@ -91,7 +95,7 @@ describe('/api/vehicles', () => {
 
   it('rejects requests when tenant access is denied', async () => {
     tenantContextMock.requireTenantContext.mockRejectedValue(
-      new TenantAccessError(),
+      new guardsMock.TenantAccessError(),
     );
 
     const response = await GET();

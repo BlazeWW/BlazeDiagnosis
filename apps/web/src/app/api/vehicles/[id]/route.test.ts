@@ -10,12 +10,14 @@ const vehicleServiceMock = vi.hoisted(() => ({
   getVehicleById: vi.fn(),
   updateVehicle: vi.fn(),
 }));
+const guardsMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
+  TenantAccessError: class TenantAccessError extends Error {},
+}));
 
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
-vi.mock(
-  '@/features/vehicles/services/vehicleService',
-  () => vehicleServiceMock,
-);
+vi.mock('@/features/vehicles/services/vehicleService', () => vehicleServiceMock);
+vi.mock('@/lib/authorization/guards', () => guardsMock);
 
 import { DELETE, GET, PATCH } from './route';
 

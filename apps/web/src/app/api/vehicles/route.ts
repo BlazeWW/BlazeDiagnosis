@@ -6,13 +6,15 @@ import { createVehicleSchema } from '@/features/vehicles/schemas/vehicleSchema';
 import { createVehicle } from '@/features/vehicles/services/vehicleService';
 import { apiCreated, apiOk, handleApiError } from '@/lib/api/response';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
-import { TenantAccessError } from '@/lib/authorization/guards';
+import { TenantAccessError, requireTenantPermission } from '@/lib/authorization/guards';
 
 const routeName = '/api/vehicles';
 
 export async function GET() {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'vehicles.read');
+
     const data = await db
       .select()
       .from(vehicles)
@@ -32,6 +34,8 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'vehicles.write');
+
     const rawBody = await request.json();
 
     if (rawBody.tenantId && rawBody.tenantId !== tenant.tenantId) {

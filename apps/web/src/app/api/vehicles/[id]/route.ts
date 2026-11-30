@@ -6,6 +6,7 @@ import {
 } from '@/features/vehicles/services/vehicleService';
 import { apiError, apiOk, handleApiError } from '@/lib/api/response';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
+import { requireTenantPermission } from '@/lib/authorization/guards';
 import type { ApiRouteContext } from '@/types/api';
 
 const routeName = '/api/vehicles/[id]';
@@ -14,6 +15,8 @@ export async function GET(_request: Request, { params }: ApiRouteContext) {
   try {
     const { id } = await params;
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'vehicles.read');
+
     const vehicle = await getVehicleById(tenant.tenantId, id);
 
     if (!vehicle) {
@@ -30,6 +33,8 @@ export async function PATCH(request: Request, { params }: ApiRouteContext) {
   try {
     const { id } = await params;
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'vehicles.write');
+
     const input = updateVehicleSchema.parse(await request.json());
     const vehicle = await updateVehicle(tenant.tenantId, id, input);
 
@@ -43,6 +48,8 @@ export async function DELETE(_request: Request, { params }: ApiRouteContext) {
   try {
     const { id } = await params;
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'vehicles.write');
+
     await deleteVehicle(tenant.tenantId, id);
 
     return apiOk({ id, message: 'Vehicle deleted successfully.' });
