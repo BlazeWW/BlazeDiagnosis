@@ -53,6 +53,7 @@
     "drizzle-kit": "latest",
     "eslint": "9.39.1",
     "eslint-config-next": "latest",
+    "jsdom": "^31.0.1",
     "prettier": "latest",
     "prettier-plugin-organize-imports": "latest",
     "tailwindcss": "latest",
