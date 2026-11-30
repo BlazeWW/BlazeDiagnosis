@@ -5,6 +5,8 @@ import { PlusCircle } from 'lucide-react';
 import { AppShell } from '@/components/common/appShell';
 import { FeatureChecklist } from '@/components/common/featureDashboard';
 import { Button } from '@/components/ui/button';
+import { stationChecklist, stationJobRecords } from '@/lib/sampleWorkflows';
+import { DefectForm } from '@/components/forms/DefectForm';
 import { JobCardOverview } from '@/features/job-cards/components/jobCardOverview';
 import { JobWorkPanel } from '@/features/job-cards/components/jobWorkPanel';
 import { StaffingPanel } from '@/features/job-cards/components/staffingPanel';
@@ -39,6 +41,10 @@ export default function StationJobCardsPage() {
         items={jobCardChecklist}
         title="Job-card implementation checklist"
       />
+     
+      <DefectForm jobCardId="demo-job-card" 
+      />
+
 
       <StaffingPanel />
 
