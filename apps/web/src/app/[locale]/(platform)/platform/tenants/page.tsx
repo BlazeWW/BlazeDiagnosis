@@ -4,6 +4,8 @@ import {
   FeatureMetricGrid,
   FeatureRecordList,
 } from '@/components/common/featureDashboard';
+import { TenantOnboardingChecklist } from '@/features/tenants/components/tenantOnboardingChecklist';
+import { TENANT_ONBOARDING_FIXTURES } from '@/features/tenants/services/tenantOnboarding';
 import { platformChecklist, platformTenantRecords } from '@/lib/sampleWorkflows';
 
 export default function PlatformTenantsPage() {
@@ -21,6 +23,8 @@ export default function PlatformTenantsPage() {
           { description: 'Support checks required', label: 'Needs review', value: '1' },
         ]}
       />
+
+      <TenantOnboardingChecklist fixture={TENANT_ONBOARDING_FIXTURES[0]} />
 
       <FeatureRecordList
         description="Platform administrators can track which service stations are configured, active, blocked, or ready for pilot use."
