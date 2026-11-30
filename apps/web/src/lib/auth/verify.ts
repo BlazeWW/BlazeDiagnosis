@@ -1,6 +1,6 @@
 
 import 'server-only';
-
+import { UnauthorizedError } from './auth-error';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 function getAuth0Config() {
@@ -52,6 +52,18 @@ export async function verifyAuth0Token(token: string) {
     jwks = createRemoteJWKSet(config.jwksUrl);
     jwksUrl = currentJwksUrl;
   }
+const { payload: claims } = await jwtVerify(
+  token,
+  JWKS,
+  {
+    issuer,
+    audience,
+  },
+);
+
+if (typeof claims.sub !== 'string' || !claims.sub.trim()) {
+  throw new UnauthorizedError('Invalid token claims.');
+}
 
   return jwtVerify(token, jwks, {
     issuer: config.issuer,
