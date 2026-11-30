@@ -5,7 +5,7 @@ import { DefectSeverityField, validateSeverity } from './DefectSeverityField';
 
 describe('DefectSeverityField', () => {
   it('unknown severity does not show as normal', () => {
-    expect(validateSeverity('bogus' as any)).toBe('unknown');
+    expect(validateSeverity('bogus' as Parameters<typeof validateSeverity>[0])).toBe('unknown');
 
     render(<DefectSeverityField value={"unknown"} onChange={() => {}} />);
 
