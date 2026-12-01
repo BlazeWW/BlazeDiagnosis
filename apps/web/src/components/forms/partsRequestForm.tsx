@@ -24,6 +24,11 @@ export function PartsRequestForm({ jobCardId }: PartsRequestFormProps) {
   const [notes, setNotes] = useState('');
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  // I added these error states in case you want to display validation errors for each field. You can use them to show error messages next to the corresponding input fields if needed.
+   const [partNameError, setPartNameError] = useState<string | undefined>();
+  const [partNumberError, setPartNumberError] = useState<string | undefined>();
+  const [quantityError, setQuantityError] = useState<string | undefined>();
+
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -31,41 +36,33 @@ export function PartsRequestForm({ jobCardId }: PartsRequestFormProps) {
     setStatusMessage(null);
 
     try {
+        // I added validation logic to check for empty fields and invalid values before making the API request. If any field is invalid, it sets the corresponding error state and focuses on the first invalid field.
       const numericPartId = partMapping[partNumber] ?? Number.parseInt(partNumber, 10);
+  const nameProblem = partName.trim() ? undefined : 'Enter the part name.';
+  const numberProblem =
+    !numericPartId || Number.isNaN(numericPartId)
+      ? 'Enter a valid part number or mapped SKU.'
+      : undefined;
+  const quantityProblem =
+    Number.isInteger(quantity) && quantity >= 1
+      ? undefined
+      : 'Enter a quantity of 1 or more.';
 
-      if (!numericPartId || Number.isNaN(numericPartId)) {
-        throw new Error('Enter a valid part number or mapped SKU.');
-      }
+  setPartNameError(nameProblem);
+  setPartNumberError(numberProblem);
+  setQuantityError(quantityProblem);
 
-      const payload = {
-        items: [
-          {
-            notes,
-            partId: numericPartId,
-            quantity,
-          },
-        ],
-        jobCardId,
-      };
+  const invalid = [
+    { id: 'partName', problem: nameProblem },
+    { id: 'partNumber', problem: numberProblem },
+    { id: 'quantity', problem: quantityProblem },
+  ].find((field) => field.problem);
 
-      await requestJson<{ requestId: string }>('/api/parts-requests', {
-        body: JSON.stringify(payload),
-        errorMessage: 'Failed to create parts request.',
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-      });
-
-      setStatusMessage('Parts request submitted. Supplier responses can now be tracked from the parts queue.');
-      setPartName('');
-      setPartNumber('');
-      setQuantity(1);
-      setNotes('');
-    } catch (error) {
-      setStatusMessage(error instanceof Error ? error.message : 'Submission failed.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (invalid) {
+    document.getElementById(invalid.id)?.focus();
+    return;
+  }
+    
 
   return (
     <Card>
@@ -76,9 +73,10 @@ export function PartsRequestForm({ jobCardId }: PartsRequestFormProps) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <form className="grid gap-4" onSubmit={handleSubmit}>
+         <form className="grid gap-4" noValidate onSubmit={handleSubmit}> //I added the noValidate attribute to prevent the browser's default validation UI from appearing, allowing you to handle validation messages in your own way.
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="partName" label="Part name">
+          // I added the error prop to the FormField components to display validation errors next to the corresponding input fields if needed.
+              <FormField error={partNameError} id="partName" label="Part name" required>
               <Input
                 id="partName"
                 name="partName"
@@ -92,6 +90,9 @@ export function PartsRequestForm({ jobCardId }: PartsRequestFormProps) {
               description="Use a mapped demo SKU such as SM-001 or the numeric part ID."
               id="partNumber"
               label="Part number / SKU"
+              // I added the error prop to the FormField component to display validation errors next to the corresponding input field if needed.
+              error={partNumberError}
+              required
             >
               <Input
                 id="partNumber"
@@ -105,7 +106,7 @@ export function PartsRequestForm({ jobCardId }: PartsRequestFormProps) {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
-            <FormField id="quantity" label="Quantity">
+              <FormField error={quantityError} id="quantity" label="Quantity"> //
               <Input
                 id="quantity"
                 min={1}
