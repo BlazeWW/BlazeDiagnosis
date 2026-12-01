@@ -43,20 +43,22 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "latest",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^25.9.3",
     "@types/pg": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "@vitest/coverage-v8": "^4.1.9",
     "dotenv": "^17.2.3",
     "drizzle-kit": "latest",
     "eslint": "9.39.1",
     "eslint-config-next": "latest",
+    "jsdom": "^31.0.1",
     "prettier": "latest",
     "prettier-plugin-organize-imports": "latest",
     "tailwindcss": "latest",
     "tsx": "latest",
-    "typescript": "latest",
-    "vitest": "^4.1.9",
-    "@vitest/coverage-v8": "^4.1.9"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.9"
   }
 }
