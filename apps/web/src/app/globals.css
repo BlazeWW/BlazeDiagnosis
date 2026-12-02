@@ -139,7 +139,7 @@ body {
     radial-gradient(circle at bottom right, rgb(56 189 248 / 9%), transparent 30rem),
     var(--background);
 }
-*/Added rule to text primary foreground and html to ensure light mode text stays visible*/
+/* Added rule to text primary foreground and html to ensure light mode text stays visible */
 
 html .text-primary-foreground[style*="background"],
 html .text-primary-foreground[style*="background"] * {

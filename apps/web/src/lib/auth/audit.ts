@@ -1,4 +1,4 @@
-import { db } from '@/db/client';
+
 import { permissionAudits } from '@/db/schema/tenants';
 import type { Permission } from '@/lib/constants/roles';
 
@@ -19,6 +19,9 @@ export async function auditTenantPermissionCheck(
   payload: TenantPermissionAuditPayload,
 ) {
   try {
+    // Load the database client only when an audit write is required.
+    const { db } = await import('@/db/client');
+
     await db.insert(permissionAudits).values({
       tenantId: payload.tenantId,
       userId: payload.userId,
