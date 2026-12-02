@@ -13,6 +13,9 @@ coverage
 .vscode/*.local.json
 .next/
 **/.next/
-**/drizzle/meta/
+# Ignore temporary Drizzle files, but track migration metadata
+**/drizzle/meta/*
+!**/drizzle/meta/
+!**/drizzle/meta/**
 
 *.tsbuildinfo

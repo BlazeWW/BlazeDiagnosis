@@ -1,4 +1,6 @@
+
 import { cookies, headers } from 'next/headers';
+
 import { verifyAuth0Token } from '@/lib/auth/verify';
 import type { Permission, SystemRole } from '@/lib/constants/roles';
 
@@ -22,8 +24,13 @@ export type AuthenticatedUser = {
 
 export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
   const authHeader = (await headers()).get('authorization');
-  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
-  const cookieToken = (await cookies()).get('auth0_session')?.value ?? null;
+  const bearerToken = authHeader?.startsWith('Bearer ')
+    ? authHeader.slice(7)
+    : null;
+
+  const cookieToken =
+    (await cookies()).get('auth0_session')?.value ?? null;
+
   const token = bearerToken ?? cookieToken;
 
   if (!token) {
@@ -39,20 +46,19 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
         roles: ['platform_admin'],
         permissions: [
           'invoices.read',
+          'audit.read',
           'platform.tenants.manage',
           'customers.read',
           'customers.write',
-          'customers.delete',
           'vehicles.read',
           'vehicles.write',
-          'vehicles.delete',
           'jobs.read',
           'jobs.create',
           'jobs.assign',
           'jobs.update_status',
           'jobs.add_internal_note',
           'jobs.add_customer_note',
-        ] as Permission[],
+        ],
         tenantMemberships: [],
       };
     }
@@ -63,8 +69,11 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
   const verified = await verifyAuth0Token(token);
   const payload = verified.payload as Record<string, unknown>;
 
-  const tenantMemberships = (payload['custom:tenant_memberships'] as TenantMembership[]) || [];
-  const activeTenantId = (payload['custom:tenant_id'] as string) || null;
+  const tenantMemberships =
+    (payload['custom:tenant_memberships'] as TenantMembership[]) || [];
+
+  const activeTenantId =
+    (payload['custom:tenant_id'] as string) || null;
 
   return {
     id: (payload.sub as string) || '',
@@ -86,3 +95,4 @@ export async function requireUser() {
 
   return user;
 }
+
