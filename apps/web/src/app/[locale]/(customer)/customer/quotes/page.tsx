@@ -4,6 +4,11 @@ import {
   FeatureMetricGrid,
   FeatureRecordList,
 } from '@/components/common/featureDashboard';
+import { QuoteItemApproval } from '@/features/quotes/components/quoteItemApproval';
+import {
+  customerQuoteApprovalFixture,
+  demoApprovalViewer,
+} from '@/features/quotes/services/quoteApprovalFixtures';
 import { customerChecklist, customerQuoteRecords } from '@/lib/sampleWorkflows';
 
 export default function CustomerQuotesPage() {
@@ -20,6 +25,11 @@ export default function CustomerQuotesPage() {
           { description: 'Declined but retained in history', label: 'Declined', value: '2' },
           { description: 'Available to invoice', label: 'Approved value', value: 'R4,920' },
         ]}
+      />
+
+      <QuoteItemApproval
+        quote={customerQuoteApprovalFixture}
+        viewer={demoApprovalViewer}
       />
 
       <FeatureRecordList
