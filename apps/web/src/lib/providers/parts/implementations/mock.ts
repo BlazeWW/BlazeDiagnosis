@@ -1,4 +1,8 @@
-import type { IPartsFitmentProvider, PartsFitmentResult } from '../types';
+import {
+  determineFitmentConfidence,
+  type IPartsFitmentProvider,
+  type PartsFitmentResult,
+} from '../types';
 
 export class MockPartsFitmentProvider implements IPartsFitmentProvider {
   name = 'mock';
@@ -16,8 +20,20 @@ export class MockPartsFitmentProvider implements IPartsFitmentProvider {
         partNumber,
         description: 'Mock fitment data for development',
         compatibleVehicles: [
-          { make: 'Toyota', model: 'Corolla', year: 2022, notes: 'Generic fitment', confidence: 'high' },
-          { make: 'Honda', model: 'Civic', year: 2021, notes: 'Fallback match', confidence: 'low' },
+          {
+            make: 'Toyota',
+            model: 'Corolla',
+            year: 2022,
+            notes: 'Generic fitment',
+            confidence: determineFitmentConfidence(true, true, true),
+          },
+          {
+            make: 'Honda',
+            model: 'Civic',
+            year: 2021,
+            notes: 'Fallback match',
+            confidence: determineFitmentConfidence(true, false, false),
+          },
         ],
       },
     };
@@ -34,7 +50,12 @@ export class MockPartsFitmentProvider implements IPartsFitmentProvider {
       data: {
         partNumber: 'MOCK-1234',
         description: `Mock fitment result for ${make} ${model} ${year}`,
-        compatibleVehicles: [{ make, model, year, notes: 'Mock match', confidence: 'medium' }],
+        compatibleVehicles: [{ make, model, year, notes: 'Mock match', confidence: determineFitmentConfidence(
+  true,
+  true,
+  false,) 
+
+        }],
       },
     };
   }

@@ -1,34 +1,21 @@
-# BD-030 Manual Override Demo
+# BD-030 Fitment Decision Table
 
-## Scenario
+## Purpose
 
-External provider data returns a low-confidence or unknown fitment result.
+Vehicle fitment matches must not be presented as certain when provider data is incomplete or weak.
 
-## Decision
+| Confidence | Meaning | Result |
+|------------|----------|--------|
+| high | Exact make, model and year match | Compatible |
+| medium | Make and model match, year uncertain | Review recommended |
+| low | Partial vehicle match | Manual verification required |
+| unknown | No reliable fitment evidence | Not compatible |
 
-The user may perform a manual override after reviewing supplier documentation or other trusted evidence.
+## Decision Rules
 
-## Required Audit Information
-
-- Actor
-- Reason
-- Timestamp
-
-## Example
-
-Fitment Result:
-
-- Vehicle: Toyota Corolla 2022
-- Confidence: low
-
-Manual Override:
-
-- Actor: Station Manager
-- Reason: Supplier catalogue confirms compatibility.
-- Timestamp: 2026-11-16T12:00:00Z
-
-## Expected Behaviour
-
-- Original confidence remains visible.
-- Override action is auditable.
-- Override does not modify provider-supplied fitment evidence.
+| Make Match | Model Match | Year Match | Confidence |
+|------------|-------------|------------|------------|
+| Yes | Yes | Yes | High |
+| Yes | Yes | No | Medium |
+| Yes | No | No | Low |
+| No | No | No | Unknown |

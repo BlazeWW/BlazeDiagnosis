@@ -4,6 +4,26 @@ export type FitmentConfidence =
   | 'low'
   | 'unknown';
 
+export function determineFitmentConfidence(
+  makeMatch: boolean,
+  modelMatch: boolean,
+  yearMatch: boolean,
+): FitmentConfidence {
+  if (makeMatch && modelMatch && yearMatch) {
+    return 'high';
+  }
+
+  if (makeMatch && modelMatch) {
+    return 'medium';
+  }
+
+  if (makeMatch) {
+    return 'low';
+  }
+
+  return 'unknown';
+}
+
 export type PartsFitmentResult = {
   success: boolean;
   data?: {

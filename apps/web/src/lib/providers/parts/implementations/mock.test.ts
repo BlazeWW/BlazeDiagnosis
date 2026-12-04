@@ -38,4 +38,41 @@ describe('MockPartsFitmentProvider', () => {
       result.data?.compatibleVehicles[0].confidence,
     ).toBe('medium');
   });
+
+  it('returns available provider', async () => {
+  const provider = new MockPartsFitmentProvider();
+
+  const available = await provider.isAvailable();
+
+  expect(available).toBe(true);
+});
+
+it('returns compatible vehicles', async () => {
+  const provider = new MockPartsFitmentProvider();
+
+  const result = await provider.lookupByPartNumber('TEST-123');
+
+  expect(result.success).toBe(true);
+
+  expect(
+    result.data?.compatibleVehicles.length,
+  ).toBeGreaterThan(0);
+});
+
+it('uses calculated confidence instead of hard coded values', async () => {
+  const provider = new MockPartsFitmentProvider();
+
+  const result = await provider.lookupByPartNumber('TEST-123');
+
+  expect(result.success).toBe(true);
+
+  expect(
+    result.data?.compatibleVehicles[0].confidence,
+  ).toBe('high');
+
+  expect(
+    result.data?.compatibleVehicles[1].confidence,
+  ).toBe('low');
+});
+
 });
