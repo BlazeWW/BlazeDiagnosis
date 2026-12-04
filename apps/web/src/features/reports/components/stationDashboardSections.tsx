@@ -5,7 +5,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { Route } from 'next';
-
+import { RetryErrorState } from '@/components/data-display/retryErrorState';
 import { FeatureRecordList } from '@/components/common/featureDashboard';
 import { StatCard } from '@/components/common/statCard';
 import { EmptyState } from '@/components/data-display/emptyState';
@@ -216,8 +216,8 @@ export async function StationDashboardSections({ locale }: { locale: string }) {
 
   console.error('Station dashboard failed to load:', result.error);
   return (
-    <DashboardMessage
-      description="Live workshop figures could not be loaded. Refresh the page to try again."
+    <RetryErrorState
+      message="Live workshop figures could not be loaded. Refresh the page to try again."
       title="Dashboard data unavailable"
     />
   );

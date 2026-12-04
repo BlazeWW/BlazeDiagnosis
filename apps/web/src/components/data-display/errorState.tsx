@@ -1,13 +1,16 @@
+
 'use client';
 
 import { useState } from 'react';
 
 type ErrorStateProps = {
+  title?: string;
   message?: string;
   onRetry?: () => void | Promise<void>;
 };
 
 export function ErrorState({
+  title = 'Unable to load information',
   message = 'Something went wrong. Please try again.',
   onRetry,
 }: ErrorStateProps) {
@@ -31,7 +34,7 @@ export function ErrorState({
       className="flex flex-col items-center justify-center gap-3 rounded-xl border border-destructive/30 p-8 text-center"
     >
       <h3 className="font-semibold text-destructive">
-        Unable to load information
+        {title}
       </h3>
 
       <p className="text-sm text-muted-foreground">

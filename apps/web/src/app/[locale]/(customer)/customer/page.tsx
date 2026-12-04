@@ -3,7 +3,7 @@ import Link from 'next/link';
 
 import { AppShell } from '@/components/common/appShell';
 import { EmptyState } from '@/components/data-display/emptyState';
-import { ErrorState } from '@/components/data-display/errorState';
+import { RetryErrorState } from '@/components/data-display/retryErrorState';
 import { ContextualHelp } from '@/components/onboarding/contextualHelp';
 import { Button } from '@/components/ui/button';
 import { CustomerDashboardCards } from '@/features/customers/components/customerDashboardCards';
@@ -70,7 +70,10 @@ export default async function CustomerDashboardPage({
           title="No customer profile linked"
         />
       ) : (
-        <ErrorState message="We couldn't load your dashboard. Please refresh the page or try again shortly." />
+        <RetryErrorState
+  title="Dashboard unavailable"
+  message="We couldn't load your dashboard. Please try again."
+/>
       )}
     </AppShell>
   );
