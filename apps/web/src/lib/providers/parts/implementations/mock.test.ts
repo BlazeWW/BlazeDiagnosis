@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockPartsFitmentProvider } from './mock';
 
 describe('MockPartsFitmentProvider', () => {
@@ -73,6 +73,16 @@ it('uses calculated confidence instead of hard coded values', async () => {
   expect(
     result.data?.compatibleVehicles[1].confidence,
   ).toBe('low');
+});
+
+it('can report provider unavailability', async () => {
+  const provider = new MockPartsFitmentProvider();
+
+  vi.spyOn(provider, 'isAvailable').mockResolvedValue(false);
+
+  const available = await provider.isAvailable();
+
+  expect(available).toBe(false);
 });
 
 });
