@@ -4,6 +4,7 @@ import {
   ResponsiveTable,
   tableCellClassName,
   tableHeadClassName,
+  LoadingState
 } from '@/components/data-display';
 import { PartsRequestForm } from '@/components/forms/partsRequestForm';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -24,6 +25,7 @@ export default function PartsRequestPage() {
             <CardDescription>Static demo data for UX review.</CardDescription>
           </CardHeader>
           <CardContent>
+            <LoadingState/>
             <ResponsiveTable>
               <thead>
                 <tr className={tableHeadClassName}>

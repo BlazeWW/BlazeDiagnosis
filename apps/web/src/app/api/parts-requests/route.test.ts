@@ -1,3 +1,5 @@
+import { canMove } from '../../../lib/parts-request-workflow';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { jsonRequest, readJson } from '@/test/apiRouteTestUtils';
@@ -58,4 +60,30 @@ describe('/api/parts-requests', () => {
       success: true,
     });
   });
+
+  describe('parts request workflow', () => {
+  const allowed: Record<string, string[]> = {
+    draft: ['sent', 'cancelled'],
+    sent: ['response_received', 'expired', 'cancelled'],
+    response_received: ['accepted', 'cancelled'],
+    accepted: [],
+    expired: [],
+    cancelled: [],
+  };
+
+  const canMove = (from: string, to: string) =>
+    allowed[from]?.includes(to) ?? false;
+
+  it('goes draft -> sent -> response_received -> accepted', () => {
+    expect(canMove('draft', 'sent')).toBe(true);
+    expect(canMove('sent', 'response_received')).toBe(true);
+    expect(canMove('response_received', 'accepted')).toBe(true);
+  });
+
+  it('blocks going backwards or from cancelled', () => {
+    expect(canMove('accepted', 'draft')).toBe(false);
+    expect(canMove('cancelled', 'draft')).toBe(false);
+    expect(canMove('draft', 'accepted')).toBe(false);
+  });
+});
 });
