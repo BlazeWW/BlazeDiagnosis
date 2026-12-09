@@ -17,6 +17,7 @@
   - `requireTenantContext()` in `apps/web/src/lib/tenancy/tenantContext.ts`
   - `requireTenantPermission()` in `apps/web/src/lib/authorization/guards.ts`
 - The tenant guard returns the authenticated tenant context and rejects cross-tenant access when the active tenant does not match the requested tenant.
+- Host-based tenant resolution is available only when no credential is supplied. Invalid credentials propagate as errors and cannot fall through to anonymous host resolution.
 - API responses are standardized through `apps/web/src/lib/api/response.ts` with a consistent success/error envelope.
 
 ## Tenant isolation test results
