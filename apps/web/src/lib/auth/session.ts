@@ -29,6 +29,7 @@ export async function getCurrentUser(): Promise<AuthenticatedUser | null> {
   if (!token) {
     if (
       process.env.NODE_ENV === 'development' &&
+      process.env.ALLOW_DEV_AUTH_BYPASS === 'true' &&
       (!process.env.AUTH0_DOMAIN || !process.env.AUTH0_AUDIENCE)
     ) {
       return {
@@ -86,3 +87,4 @@ export async function requireUser() {
 
   return user;
 }
+

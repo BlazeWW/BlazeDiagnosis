@@ -11,6 +11,8 @@
   - `custom:permissions`
   - `custom:tenant_memberships`
 - `requireUser()` protects authenticated routes and is the base guard for tenant and permission checks.
+- The local mock user and fallback tenant require both `NODE_ENV=development` and the explicit `ALLOW_DEV_AUTH_BYPASS=true` opt-in. Keep the flag disabled in deployed environments.
+- For non-platform users, a matching `custom:tenant_id` claim alone does not grant access: `requireTenantPermission()` requires an active membership for the requested tenant. An explicit suspended membership also blocks a platform permission override.
 - Tenant-scoped access is enforced by:
   - `requireTenantContext()` in `apps/web/src/lib/tenancy/tenantContext.ts`
   - `requireTenantPermission()` in `apps/web/src/lib/authorization/guards.ts`
@@ -135,3 +137,4 @@ Implemented at `apps/web/src/lib/providers/parts/types.ts`:
 
 - **Token Claim Synchronization:** Role and permission assignments are embedded within Auth0 custom claims (`custom:permissions`, `custom:tenant_role`). When a user's role or tenant membership is updated in the identity provider, sessions require a token refresh or re-authentication to propagate updated permissions.
 - **Fail-Closed Authorization:** If a token lacks a required permission or specifies an inactive tenant membership, `requireTenantPermission()` and `requirePermission()` fail closed by default, preventing privilege escalation through stale or forged session claims.
+

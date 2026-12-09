@@ -25,6 +25,10 @@ import { requireTenantPermission, TenantAccessError } from '@/lib/authorization/
 describe('BD-004: Role Permission Matrix & Authorization Guards', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUser.activeTenantId = '00000000-0000-0000-0000-000000000001';
+    mockUser.tenantMemberships = [
+      { tenantId: mockUser.activeTenantId, status: 'active' },
+    ];
   });
 
   it('denies suppliers from mutating customer or platform-owned records', async () => {
@@ -85,4 +89,28 @@ describe('BD-004: Role Permission Matrix & Authorization Guards', () => {
     expect(result).toBeDefined();
     expect(result.id).toBe('user-test-1');
   });
+
+  it.each(['pending', 'suspended'])(
+    'denies a %s membership even when the active tenant claim matches',
+    async (status) => {
+      mockUser.permissions = ['customers.write'];
+      mockUser.tenantMemberships = [
+        { tenantId: mockUser.activeTenantId, status },
+      ];
+
+      await expect(
+        requireTenantPermission(mockUser.activeTenantId, 'customers.write'),
+      ).rejects.toThrow(TenantAccessError);
+    },
+  );
+
+  it('requires an active membership for a non-platform user', async () => {
+    mockUser.permissions = ['customers.write'];
+    mockUser.tenantMemberships = [];
+
+    await expect(
+      requireTenantPermission(mockUser.activeTenantId, 'customers.write'),
+    ).rejects.toThrow(TenantAccessError);
+  });
 });
+

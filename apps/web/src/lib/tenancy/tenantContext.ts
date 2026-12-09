@@ -46,7 +46,10 @@ export async function requireTenantContext(): Promise<TenantContext> {
   const tenant = await resolveTenantFromRequest();
 
   if (!tenant) {
-    if (process.env.NODE_ENV === 'development') {
+    if (
+      process.env.NODE_ENV === 'development' &&
+      process.env.ALLOW_DEV_AUTH_BYPASS === 'true'
+    ) {
       console.warn('⚠️ No tenant found — using dev fallback tenant.');
       return {
         tenantId: process.env.MOCK_TENANT_ID ?? '00000000-0000-0000-0000-000000000001',
@@ -65,3 +68,4 @@ export function assertSameTenant(resourceTenantId: string, context: TenantContex
     throw new Error('Cross-tenant access denied.');
   }
 }
+
