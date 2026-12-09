@@ -38,6 +38,23 @@ describe('createSupplierResponseSchema', () => {
     expect(createSupplierResponseSchema.safeParse(payload).success).toBe(false);
   });
 
+  it.each([-1, Number.POSITIVE_INFINITY, Number.NaN, 1.001, 10_000_000_000])(
+    'rejects invalid monetary amount %s',
+    (amount) => {
+      const payload = { ...validPayload, total: amount };
+      expect(createSupplierResponseSchema.safeParse(payload).success).toBe(false);
+    },
+  );
+
+  it('rejects blank monetary strings', () => {
+    expect(createSupplierResponseSchema.safeParse({ ...validPayload, subtotal: ' ' }).success).toBe(false);
+  });
+
+  it('rejects duplicate request items', () => {
+    const payload = { ...validPayload, items: [validPayload.items[0], validPayload.items[0]] };
+    expect(createSupplierResponseSchema.safeParse(payload).success).toBe(false);
+  });
+
   it('rejects an unknown availability value', () => {
     const payload = structuredClone(validPayload);
     payload.items[0].availability = 'maybe';
@@ -56,3 +73,4 @@ describe('createSupplierResponseSchema', () => {
     expect(createSupplierResponseSchema.safeParse(payload).success).toBe(false);
   });
 });
+
