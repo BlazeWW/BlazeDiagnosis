@@ -1,9 +1,35 @@
-// apps/web/src/app/[locale]/(station)/station/quotes/page.tsx
+"use client"; 
+import { useEffect,useState } from "react";
+// "apps/web/src/app/[locale]/(station)/station/quotes/page.tsx
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
 export default function QuotesPage() {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const retry = () => { setError(null); setLoading(true); setTimeout(() => setLoading(false), 800); };
+  useEffect(() => {
+    const t = setTimeout(() => setLoading(false), 800);
+    return () => clearTimeout(t);
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="p-6">Loading quotes...</div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="p-6">
+        <p className="text-red-500">Error: {error}</p>
+        <Button onClick={retry} className="mt-4">
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
   // This will be replaced with real data in Week 3
   const mockQuotes = [
     { id: "1", customer: "John Doe", vehicle: "Toyota Corolla", total: 4500, status: "draft" },
@@ -36,6 +62,11 @@ export default function QuotesPage() {
             </tr>
           </thead>
           <tbody>
+            {mockQuotes.length === 0 &&(
+              <tr>
+                <td className="p-4 text-center text-gray-500" colSpan={6}>No quotes found</td>
+              </tr>
+              )}
             {mockQuotes.map((quote) => (
               <tr key={quote.id} className="border-b hover:bg-gray-50">
                 <td className="p-4 font-medium">Q-{quote.id}</td>
