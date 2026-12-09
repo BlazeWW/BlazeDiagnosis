@@ -2,7 +2,7 @@
 
 import type { Route } from 'next';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { StatusBadge } from '@/components/common/statusBadge';
 import {
@@ -22,7 +22,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { deleteCustomer, fetchCustomers } from '@/lib/apiClient';
+import { deleteCustomer, fetchCustomerPage } from '@/lib/apiClient';
 import type { Customer } from '@/types/customers';
 
 function getCustomerName(customer: Customer) {
@@ -40,6 +40,9 @@ export function CustomerList() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   const handleDelete = async (id: string) => {
     if (!confirm('Archive this customer?')) return;
@@ -54,60 +57,30 @@ export function CustomerList() {
     }
   };
 
-  const loadCustomers = useCallback(async () => {
-    try {
-      const data = await fetchCustomers();
-      setCustomers(data.customers);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const retryCustomers = async () => {
+  const retryCustomers = () => {
     setLoading(true);
-    await loadCustomers();
+    setRetryKey((current) => current + 1);
   };
 
   useEffect(() => {
     let active = true;
-    void fetchCustomers()
-      .then((data) => {
-        if (active) setCustomers(data.customers);
-      })
-      .catch(() => {
-        if (active) setLoadError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, []);
-
-  const filteredCustomers = useMemo(() => {
-    const search = query.trim().toLowerCase();
-
-    if (!search) {
-      return customers;
-    }
-
-    return customers.filter((customer) =>
-      [
-        getCustomerName(customer),
-        customer.email,
-        customer.phone,
-        customer.status,
-      ]
-        .filter(Boolean)
-        .some((value) => value?.toLowerCase().includes(search)),
-    );
-  }, [customers, query]);
+    const timer = setTimeout(() => {
+      void fetchCustomerPage(query.trim(), page)
+        .then((data) => {
+          if (!active) return;
+          setCustomers(data.customers);
+          setHasMore(data.hasMore);
+          setLoadError(false);
+        })
+        .catch(() => { if (active) setLoadError(true); })
+        .finally(() => { if (active) setLoading(false); });
+    }, query ? 250 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [query, page, retryKey]);
   const viewState = resolveDirectoryState({
     loading,
     failed: loadError,
-    itemCount: filteredCustomers.length,
+    itemCount: customers.length,
   });
 
   return (
@@ -123,7 +96,11 @@ export function CustomerList() {
         <div className="w-full md:max-w-xs">
           <Input
             aria-label="Search customers"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+              setLoading(true);
+            }}
             placeholder="Search name, email, phone..."
             value={query}
           />
@@ -148,7 +125,7 @@ export function CustomerList() {
         {viewState === 'empty' ? (
           <EmptyState
             action={query ? (
-              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setQuery('')} type="button">
+              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => { setQuery(''); setPage(1); setLoading(true); }} type="button">
                 Clear search
               </button>
             ) : undefined}
@@ -171,7 +148,7 @@ export function CustomerList() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredCustomers.map((customer) => (
+              {customers.map((customer) => (
                 <tr
                   className="cursor-pointer transition hover:bg-muted/40"
                   key={customer.id}
@@ -219,6 +196,13 @@ export function CustomerList() {
               ))}
             </tbody>
           </ResponsiveTable>
+        ) : null}
+        {viewState === 'ready' || page > 1 && viewState === 'empty' ? (
+          <nav aria-label="Customer pages" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <button className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={page === 1 || loading} onClick={() => { setPage(page - 1); setLoading(true); }} type="button">Previous</button>
+            <span>Page {page}</span>
+            <button className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={!hasMore || loading} onClick={() => { setPage(page + 1); setLoading(true); }} type="button">Next</button>
+          </nav>
         ) : null}
       </CardContent>
     </Card>

@@ -2,9 +2,8 @@
 
 import type { Route } from 'next';
 import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { StatusBadge } from '@/components/common/statusBadge';
 import {
   EmptyState,
   ResponsiveTable,
@@ -23,15 +22,15 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { deleteVehicle, requestJson } from '@/lib/apiClient';
-import type { VehicleRecord } from '@/types/vehicles';
-
-const statusTone: Record<
-  VehicleRecord['status'],
-  'neutral' | 'success' | 'warning'
-> = {
-  Completed: 'success',
-  'In service': 'neutral',
-  Pending: 'warning',
+type DirectoryVehicle = {
+  id: string;
+  make: string;
+  model: string;
+  registrationNumber: string | null;
+  vin: string | null;
+  fuelType: string | null;
+  transmission: string | null;
+  year: number | null;
 };
 
 export function VehicleList() {
@@ -43,7 +42,10 @@ export function VehicleList() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [vehicles, setVehicles] = useState<VehicleRecord[]>([]);
+  const [vehicles, setVehicles] = useState<DirectoryVehicle[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   const handleDelete = async (id: string) => {
     if (!confirm('Archive this vehicle?')) return;
@@ -58,69 +60,34 @@ export function VehicleList() {
     }
   };
 
-  const loadVehicles = useCallback(async () => {
-    try {
-      const data = await requestJson<{ vehicles: VehicleRecord[] }>(
-        '/api/vehicles',
-        { errorMessage: 'Failed to load vehicles.' },
-      );
-      setVehicles(data.vehicles);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const retryVehicles = async () => {
+  const retryVehicles = () => {
     setLoading(true);
-    await loadVehicles();
+    setRetryKey((current) => current + 1);
   };
 
   useEffect(() => {
     let active = true;
-    void requestJson<{ vehicles: VehicleRecord[] }>(
-      '/api/vehicles',
-      { errorMessage: 'Failed to load vehicles.' },
-    )
-      .then((data) => {
-        if (active) setVehicles(data.vehicles);
-      })
-      .catch(() => {
-        if (active) setLoadError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, []);
-
-  const filteredVehicles = useMemo(() => {
-    const query = searchQuery.toLowerCase().trim();
-
-    if (!query) {
-      return vehicles;
-    }
-
-    return vehicles.filter((vehicle) =>
-      [
-        vehicle.registration,
-        vehicle.vin,
-        vehicle.make,
-        vehicle.model,
-        vehicle.variant,
-        vehicle.fuel,
-        vehicle.transmission,
-        vehicle.year,
-        vehicle.status,
-      ].some((value) => String(value ?? '').toLowerCase().includes(query)),
-    );
-  }, [searchQuery, vehicles]);
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ q: searchQuery.trim(), page: String(page), pageSize: '25' });
+      void requestJson<{ vehicles: DirectoryVehicle[]; hasMore: boolean }>(
+        `/api/vehicles?${params.toString()}`,
+        { errorMessage: 'Failed to load vehicles.' },
+      )
+        .then((data) => {
+          if (!active) return;
+          setVehicles(data.vehicles);
+          setHasMore(data.hasMore);
+          setLoadError(false);
+        })
+        .catch(() => { if (active) setLoadError(true); })
+        .finally(() => { if (active) setLoading(false); });
+    }, searchQuery ? 250 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [searchQuery, page, retryKey]);
   const viewState = resolveDirectoryState({
     loading,
     failed: loadError,
-    itemCount: filteredVehicles.length,
+    itemCount: vehicles.length,
   });
 
   if (viewState === 'loading') {
@@ -152,15 +119,14 @@ export function VehicleList() {
         <div>
           <CardTitle>Vehicle directory</CardTitle>
           <CardDescription>
-            Search active vehicles by registration, VIN, make, model, fuel type,
-            or status.
+            Search active vehicles by registration, VIN, make, or model.
           </CardDescription>
         </div>
         <div className="relative w-full md:max-w-sm">
           <Input
             aria-label="Search vehicles"
             className="pr-8"
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => { setSearchQuery(event.target.value); setPage(1); setLoading(true); }}
             placeholder="Search registration, VIN, make..."
             value={searchQuery}
           />
@@ -168,7 +134,7 @@ export function VehicleList() {
             <button
               aria-label="Clear search"
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground hover:text-foreground"
-              onClick={() => setSearchQuery('')}
+              onClick={() => { setSearchQuery(''); setPage(1); setLoading(true); }}
               type="button"
             >
               ×
@@ -185,7 +151,7 @@ export function VehicleList() {
         {viewState === 'empty' ? (
           <EmptyState
             action={searchQuery ? (
-              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setSearchQuery('')} type="button">
+              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => { setSearchQuery(''); setPage(1); setLoading(true); }} type="button">
                 Clear search
               </button>
             ) : undefined}
@@ -202,12 +168,11 @@ export function VehicleList() {
                 <th className={tableCellClassName}>Registration</th>
                 <th className={tableCellClassName}>VIN</th>
                 <th className={tableCellClassName}>Fuel</th>
-                <th className={tableCellClassName}>Status</th>
                 <th className={tableCellClassName}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {filteredVehicles.map((vehicle) => (
+              {vehicles.map((vehicle) => (
                 <tr
                   className="cursor-pointer transition hover:bg-muted/40"
                   key={vehicle.id}
@@ -222,25 +187,19 @@ export function VehicleList() {
                       {vehicle.make} {vehicle.model}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      {vehicle.variant} • {vehicle.year} •{' '}
-                      {vehicle.transmission}
+                      {vehicle.year ?? 'Year unknown'} • {vehicle.transmission ?? 'Transmission unknown'}
                     </div>
                   </td>
                   <td className={`${tableCellClassName} font-mono text-sm`}>
-                    {vehicle.registration}
+                    {vehicle.registrationNumber ?? '—'}
                   </td>
                   <td
                     className={`${tableCellClassName} font-mono text-xs text-muted-foreground`}
                   >
-                    {vehicle.vin}
+                    {vehicle.vin ?? '—'}
                   </td>
                   <td className={`${tableCellClassName} text-muted-foreground`}>
-                    {vehicle.fuel}
-                  </td>
-                  <td className={tableCellClassName}>
-                    <StatusBadge tone={statusTone[vehicle.status]}>
-                      {vehicle.status}
-                    </StatusBadge>
+                    {vehicle.fuelType ?? '—'}
                   </td>
                   <td className={tableCellClassName}>
                     <button
@@ -259,6 +218,13 @@ export function VehicleList() {
             </tbody>
           </ResponsiveTable>
         )}
+        {viewState === 'ready' || page > 1 && viewState === 'empty' ? (
+          <nav aria-label="Vehicle pages" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <button className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={page === 1 || loading} onClick={() => { setPage(page - 1); setLoading(true); }} type="button">Previous</button>
+            <span>Page {page}</span>
+            <button className="rounded-md border px-3 py-2 disabled:opacity-50" disabled={!hasMore || loading} onClick={() => { setPage(page + 1); setLoading(true); }} type="button">Next</button>
+          </nav>
+        ) : null}
       </CardContent>
     </Card>
   );
