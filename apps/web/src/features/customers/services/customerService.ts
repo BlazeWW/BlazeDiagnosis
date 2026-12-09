@@ -1,4 +1,4 @@
-import { and, eq, ilike, ne, or } from 'drizzle-orm';
+import { and, asc, eq, ilike, ne, or } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { customers } from '@/db/schema';
@@ -113,6 +113,33 @@ export async function searchCustomers(tenantId: string, query: string) {
           : undefined,
       ),
     );
+}
+
+export async function searchCustomersPage(
+  tenantId: string,
+  query: string,
+  page: number,
+  pageSize: number,
+) {
+  await requireTenantPermission(tenantId, 'customers.read');
+  const search = query.trim();
+  const matches = search
+    ? or(
+        ilike(customers.firstName, `%${search}%`),
+        ilike(customers.lastName, `%${search}%`),
+        ilike(customers.email, `%${search}%`),
+        ilike(customers.phone, `%${search}%`),
+      )
+    : undefined;
+  const rows = await db
+    .select()
+    .from(customers)
+    .where(and(eq(customers.tenantId, tenantId), eq(customers.isArchived, false), matches))
+    .orderBy(asc(customers.lastName), asc(customers.firstName), asc(customers.id))
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize);
+
+  return { customers: rows.slice(0, pageSize), hasMore: rows.length > pageSize };
 }
 
 export async function getCustomerById(tenantId: string, customerId: string) {
@@ -248,3 +275,4 @@ export async function createCustomerVehicleIntake(
 
   return { customer, vehicle };
 }
+

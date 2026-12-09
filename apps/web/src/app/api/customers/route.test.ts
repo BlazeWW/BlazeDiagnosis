@@ -10,6 +10,7 @@ const tenantContextMock = vi.hoisted(() => ({
 const customerServiceMock = vi.hoisted(() => ({
   createCustomer: vi.fn(),
   searchCustomers: vi.fn(),
+  searchCustomersPage: vi.fn(),
 }));
 
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
@@ -48,6 +49,24 @@ describe('/api/customers', () => {
       meta: { count: 1 },
       success: true,
     });
+  });
+
+  it('returns a tenant-scoped customer page', async () => {
+    customerServiceMock.searchCustomersPage.mockResolvedValue({
+      customers: [{ id: 'customer-2' }], hasMore: true,
+    });
+    const response = await GET(new Request('http://localhost/api/customers?q=ben&page=2&pageSize=1'));
+    expect(customerServiceMock.searchCustomersPage).toHaveBeenCalledWith('tenant-1', 'ben', 2, 1);
+    await expect(readJson(response)).resolves.toMatchObject({
+      data: { customers: [{ id: 'customer-2' }], hasMore: true },
+      meta: { page: 2, pageSize: 1 },
+    });
+  });
+
+  it('rejects invalid customer pagination before querying', async () => {
+    const response = await GET(new Request('http://localhost/api/customers?page=0'));
+    expect(response.status).toBe(400);
+    expect(customerServiceMock.searchCustomersPage).not.toHaveBeenCalled();
   });
 
   it('creates a customer and returns the standardized created envelope', async () => {
@@ -127,3 +146,4 @@ describe('/api/customers', () => {
     });
   });
 });
+

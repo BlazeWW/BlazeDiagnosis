@@ -44,11 +44,11 @@ describe('/api/vehicles', () => {
   it('returns tenant vehicles', async () => {
     dbMock.select.mockReturnValue({
       from: vi.fn(() => ({
-        where: vi.fn(() => Promise.resolve([{ id: 'vehicle-1' }])),
+        where: vi.fn(() => ({ orderBy: vi.fn(() => Promise.resolve([{ id: 'vehicle-1' }])) })),
       })),
     });
 
-    const response = await GET();
+    const response = await GET(new Request('http://localhost/api/vehicles'));
 
     expect(response.status).toBe(200);
     expect(permissionMock.requireTenantPermission).toHaveBeenCalledWith(
@@ -60,6 +60,12 @@ describe('/api/vehicles', () => {
       meta: { count: 1 },
       success: true,
     });
+  });
+
+  it('rejects invalid vehicle pagination before querying', async () => {
+    const response = await GET(new Request('http://localhost/api/vehicles?page=1&pageSize=101'));
+    expect(response.status).toBe(400);
+    expect(dbMock.select).not.toHaveBeenCalled();
   });
 
   it('creates a vehicle', async () => {
@@ -106,7 +112,7 @@ describe('/api/vehicles', () => {
       new TenantAccessError(),
     );
 
-    const response = await GET();
+    const response = await GET(new Request('http://localhost/api/vehicles'));
 
     expect(response.status).toBe(403);
     await expect(readJson(response)).resolves.toMatchObject({
@@ -120,7 +126,7 @@ describe('/api/vehicles', () => {
       new TenantAccessError(),
     );
 
-    const response = await GET();
+    const response = await GET(new Request('http://localhost/api/vehicles'));
 
     expect(response.status).toBe(403);
     expect(dbMock.select).not.toHaveBeenCalled();
@@ -145,4 +151,5 @@ describe('/api/vehicles', () => {
     });
   });
 });
+
 

@@ -1,28 +1,54 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, ilike, or } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { vehicles } from '@/db/schema/vehicles';
 import { createVehicleSchema } from '@/features/vehicles/schemas/vehicleSchema';
 import { createVehicle } from '@/features/vehicles/services/vehicleService';
-import { apiCreated, apiOk, handleApiError } from '@/lib/api/response';
+import { ApiRequestError, apiCreated, apiOk, handleApiError } from '@/lib/api/response';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
 import { requireTenantPermission, TenantAccessError } from '@/lib/authorization/guards';
 
 const routeName = '/api/vehicles';
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const tenant = await requireTenantContext();
     await requireTenantPermission(tenant.tenantId, 'vehicles.read');
+    const { searchParams } = new URL(request.url);
+    const search = (searchParams.get('q') ?? '').trim();
+    const condition = and(
+      eq(vehicles.tenantId, tenant.tenantId),
+      eq(vehicles.isArchived, false),
+      search ? or(
+        ilike(vehicles.registrationNumber, `%${search}%`),
+        ilike(vehicles.vin, `%${search}%`),
+        ilike(vehicles.make, `%${search}%`),
+        ilike(vehicles.model, `%${search}%`),
+      ) : undefined,
+    );
+    if (searchParams.has('page')) {
+      const rawPage = searchParams.get('page') ?? '';
+      const rawPageSize = searchParams.get('pageSize') ?? '25';
+      const page = Number(rawPage);
+      const pageSize = Number(rawPageSize);
+      if (!/^\d+$/.test(rawPage) || !/^\d+$/.test(rawPageSize) ||
+        !Number.isSafeInteger(page) || page < 1 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+        !Number.isSafeInteger((page - 1) * pageSize)) {
+        throw new ApiRequestError('VALIDATION_ERROR', 400, 'Invalid pagination parameters.');
+      }
+      const rows = await db.select().from(vehicles).where(condition)
+        .orderBy(asc(vehicles.make), asc(vehicles.model), asc(vehicles.id))
+        .limit(pageSize + 1).offset((page - 1) * pageSize);
+      const data = rows.slice(0, pageSize);
+      const hasMore = rows.length > pageSize;
+      return apiOk({ vehicles: data, hasMore }, { meta: { count: data.length, page, pageSize, hasMore } });
+    }
     const data = await db
       .select()
       .from(vehicles)
-      .where(
-        and(
-          eq(vehicles.tenantId, tenant.tenantId),
-          eq(vehicles.isArchived, false),
-        ),
-      );
+      .where(condition)
+      .orderBy(asc(vehicles.make), asc(vehicles.model), asc(vehicles.id));
 
     return apiOk({ vehicles: data }, { meta: { count: data.length } });
   } catch (error) {
@@ -47,4 +73,5 @@ export async function POST(request: Request) {
     return handleApiError(`POST ${routeName}`, error);
   }
 }
+
 
