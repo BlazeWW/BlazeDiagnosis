@@ -13,6 +13,9 @@ const vehicleServiceMock = vi.hoisted(() => ({
 const dbMock = vi.hoisted(() => ({
   select: vi.fn(),
 }));
+const permissionMock = vi.hoisted(() => ({
+  requireTenantPermission: vi.fn(),
+}));
 
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
 vi.mock(
@@ -20,6 +23,10 @@ vi.mock(
   () => vehicleServiceMock,
 );
 vi.mock('@/db/client', () => ({ db: dbMock }));
+vi.mock('@/lib/authorization/guards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/authorization/guards')>()),
+  requireTenantPermission: permissionMock.requireTenantPermission,
+}));
 
 import { GET, POST } from './route';
 
@@ -31,6 +38,7 @@ describe('/api/vehicles', () => {
     tenantContextMock.requireTenantContext.mockResolvedValue({
       tenantId: 'tenant-1',
     });
+    permissionMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
   it('returns tenant vehicles', async () => {
@@ -43,6 +51,10 @@ describe('/api/vehicles', () => {
     const response = await GET();
 
     expect(response.status).toBe(200);
+    expect(permissionMock.requireTenantPermission).toHaveBeenCalledWith(
+      'tenant-1',
+      'vehicles.read',
+    );
     await expect(readJson(response)).resolves.toEqual({
       data: { vehicles: [{ id: 'vehicle-1' }] },
       meta: { count: 1 },
@@ -103,6 +115,17 @@ describe('/api/vehicles', () => {
     });
   });
 
+  it('does not query vehicles when read permission is denied', async () => {
+    permissionMock.requireTenantPermission.mockRejectedValue(
+      new TenantAccessError(),
+    );
+
+    const response = await GET();
+
+    expect(response.status).toBe(403);
+    expect(dbMock.select).not.toHaveBeenCalled();
+  });
+
   it('returns a safe error for malformed JSON', async () => {
     const response = await POST(
       new Request('http://localhost/api/vehicles', {
@@ -122,3 +145,4 @@ describe('/api/vehicles', () => {
     });
   });
 });
+
