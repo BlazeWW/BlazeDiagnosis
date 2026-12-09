@@ -155,7 +155,6 @@ export async function addQuoteLineItem(
     supplierId?: string;
   },
 ) {
-  console.log("addQuoteLineItem called with:", { tenantId, quoteId, jobCardId, input });
   
   await requireTenantPermission(tenantId, 'quotes.update');
 
@@ -165,7 +164,7 @@ export async function addQuoteLineItem(
 
   // Check if quote exists
   const quoteResult = await db.execute(sql`
-    SELECT id, status FROM quotes 
+    SELECT id, status, job_card_id FROM quotes 
     WHERE tenant_id = ${tenantId}::uuid 
     AND id = ${quoteId}::uuid 
     LIMIT 1
@@ -178,7 +177,10 @@ export async function addQuoteLineItem(
   }
 
   if (typeof quote === 'object' && quote !== null) {
-    const quoteObj = quote as { status: string };
+    const quoteObj = quote as { status: string; job_card_id: string };
+    if (quoteObj.job_card_id !== jobCardId) {
+      throw new Error('Job card does not belong to this quote.');
+    }
     if (quoteObj.status !== 'draft' && quoteObj.status !== 'sent') {
       throw new Error('Cannot add items to a quote that is not draft or sent.');
     }
@@ -193,23 +195,23 @@ export async function addQuoteLineItem(
       tenant_id, quote_id, job_card_id, category,
       description, quantity, unit_price, total,
       tax_rate, discount, approval_status
-    ) VALUES (
-      ${tenantId}::uuid,
-      ${quoteId}::uuid,
-      ${jobCardId}::uuid,
+    )
+    SELECT q.tenant_id, q.id, q.job_card_id,
       ${input.type}::quote_line_category,
-      ${input.description},
-      ${input.quantity},
-      ${input.unitPrice},
-      ${total},
-      ${DEFAULT_VAT_RATE},
-      '0',
-      'pending'
-    ) RETURNING *
+      ${input.description}, ${input.quantity}, ${input.unitPrice},
+      ${total}, ${DEFAULT_VAT_RATE}, '0', 'pending'
+    FROM quotes q
+    WHERE q.tenant_id = ${tenantId}::uuid
+      AND q.id = ${quoteId}::uuid
+      AND q.job_card_id = ${jobCardId}::uuid
+      AND q.status IN ('draft', 'sent')
+    RETURNING *
   `);
 
   const lineItem = getFirstRow(result);
-  console.log("Line item created:", lineItem);
+  if (!lineItem) {
+    throw new Error('Quote is unavailable for line item changes.');
+  }
 
   await recalculateQuoteTotals(tenantId, quoteId);
 

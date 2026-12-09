@@ -72,7 +72,7 @@ describe('quoteService', () => {
 
   it('adds a quote line item and recalculates totals', async () => {
     dbMock.execute
-      .mockResolvedValueOnce({ rows: [{ id: 'quote-1', status: 'draft' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'quote-1', status: 'draft', job_card_id: 'job-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'line-1' }] })
       .mockResolvedValueOnce({
         rows: [
@@ -94,6 +94,22 @@ describe('quoteService', () => {
         unitPrice: 950,
       }),
     ).resolves.toMatchObject({ id: 'line-1' });
+  });
+
+  it('rejects a line item for a different job card', async () => {
+    dbMock.execute.mockResolvedValueOnce({
+      rows: [{ id: 'quote-1', status: 'draft', job_card_id: 'job-1' }],
+    });
+
+    await expect(
+      addQuoteLineItem('tenant-1', 'quote-1', 'job-2', {
+        description: 'Brake pads',
+        quantity: 1,
+        type: 'part',
+        unitPrice: 950,
+      }),
+    ).rejects.toThrow('Job card does not belong to this quote.');
+    expect(dbMock.execute).toHaveBeenCalledTimes(1);
   });
 
   it('prevents sending empty quotes', async () => {
@@ -196,7 +212,7 @@ describe('BD-025: recalculateQuoteTotals', () => {
 
   it('saves the default VAT rate and the line amount on new lines', async () => {
     dbMock.execute
-      .mockResolvedValueOnce({ rows: [{ id: 'quote-1', status: 'draft' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'quote-1', status: 'draft', job_card_id: 'job-1' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'line-1' }] })
       .mockResolvedValueOnce({ rows: [] })
       .mockResolvedValueOnce({ rows: [] });
