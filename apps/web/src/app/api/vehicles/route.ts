@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, or } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, or } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { vehicles } from '@/db/schema/vehicles';
@@ -31,16 +31,22 @@ export async function GET(request: Request) {
     if (searchParams.has('page')) {
       const rawPage = searchParams.get('page') ?? '';
       const rawPageSize = searchParams.get('pageSize') ?? '25';
+      const sort = searchParams.get('sort') ?? 'asc';
       const page = Number(rawPage);
       const pageSize = Number(rawPageSize);
       if (!/^\d+$/.test(rawPage) || !/^\d+$/.test(rawPageSize) ||
         !Number.isSafeInteger(page) || page < 1 ||
         !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
-        !Number.isSafeInteger((page - 1) * pageSize)) {
+        !Number.isSafeInteger((page - 1) * pageSize) ||
+        (sort !== 'asc' && sort !== 'desc')) {
         throw new ApiRequestError('VALIDATION_ERROR', 400, 'Invalid pagination parameters.');
       }
       const rows = await db.select().from(vehicles).where(condition)
-        .orderBy(asc(vehicles.make), asc(vehicles.model), asc(vehicles.id))
+        .orderBy(
+          sort === 'desc' ? desc(vehicles.make) : asc(vehicles.make),
+          sort === 'desc' ? desc(vehicles.model) : asc(vehicles.model),
+          asc(vehicles.id),
+        )
         .limit(pageSize + 1).offset((page - 1) * pageSize);
       const data = rows.slice(0, pageSize);
       const hasMore = rows.length > pageSize;

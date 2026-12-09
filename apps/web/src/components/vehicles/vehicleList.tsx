@@ -42,6 +42,7 @@ export function VehicleList() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sort, setSort] = useState<'asc' | 'desc'>('asc');
   const [vehicles, setVehicles] = useState<DirectoryVehicle[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -68,7 +69,7 @@ export function VehicleList() {
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
-      const params = new URLSearchParams({ q: searchQuery.trim(), page: String(page), pageSize: '25' });
+      const params = new URLSearchParams({ q: searchQuery.trim(), page: String(page), pageSize: '25', sort });
       void requestJson<{ vehicles: DirectoryVehicle[]; hasMore: boolean }>(
         `/api/vehicles?${params.toString()}`,
         { errorMessage: 'Failed to load vehicles.' },
@@ -83,7 +84,7 @@ export function VehicleList() {
         .finally(() => { if (active) setLoading(false); });
     }, searchQuery ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [searchQuery, page, retryKey]);
+  }, [searchQuery, page, retryKey, sort]);
   const viewState = resolveDirectoryState({
     loading,
     failed: loadError,
@@ -122,24 +123,35 @@ export function VehicleList() {
             Search active vehicles by registration, VIN, make, or model.
           </CardDescription>
         </div>
-        <div className="relative w-full md:max-w-sm">
-          <Input
-            aria-label="Search vehicles"
-            className="pr-8"
-            onChange={(event) => { setSearchQuery(event.target.value); setPage(1); setLoading(true); }}
-            placeholder="Search registration, VIN, make..."
-            value={searchQuery}
-          />
-          {searchQuery ? (
-            <button
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground hover:text-foreground"
-              onClick={() => { setSearchQuery(''); setPage(1); setLoading(true); }}
-              type="button"
-            >
-              ×
-            </button>
-          ) : null}
+        <div className="flex w-full flex-col gap-2 sm:flex-row md:max-w-lg">
+          <div className="relative w-full">
+            <Input
+              aria-label="Search vehicles"
+              className="pr-8"
+              onChange={(event) => { setSearchQuery(event.target.value); setPage(1); setLoading(true); }}
+              placeholder="Search registration, VIN, make..."
+              value={searchQuery}
+            />
+            {searchQuery ? (
+              <button
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-muted-foreground hover:text-foreground"
+                onClick={() => { setSearchQuery(''); setPage(1); setLoading(true); }}
+                type="button"
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          <select
+            aria-label="Sort vehicles"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-44"
+            onChange={(event) => { setSort(event.target.value as 'asc' | 'desc'); setPage(1); setLoading(true); }}
+            value={sort}
+          >
+            <option value="asc">Make A–Z</option>
+            <option value="desc">Make Z–A</option>
+          </select>
         </div>
       </CardHeader>
       <CardContent>

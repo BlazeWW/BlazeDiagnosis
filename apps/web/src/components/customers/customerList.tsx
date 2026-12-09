@@ -40,6 +40,7 @@ export function CustomerList() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -65,7 +66,7 @@ export function CustomerList() {
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
-      void fetchCustomerPage(query.trim(), page)
+      void fetchCustomerPage(query.trim(), page, sort)
         .then((data) => {
           if (!active) return;
           setCustomers(data.customers);
@@ -76,7 +77,7 @@ export function CustomerList() {
         .finally(() => { if (active) setLoading(false); });
     }, query ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [query, page, retryKey]);
+  }, [query, page, retryKey, sort]);
   const viewState = resolveDirectoryState({
     loading,
     failed: loadError,
@@ -93,7 +94,7 @@ export function CustomerList() {
             service request.
           </CardDescription>
         </div>
-        <div className="w-full md:max-w-xs">
+        <div className="flex w-full flex-col gap-2 sm:flex-row md:max-w-lg">
           <Input
             aria-label="Search customers"
             onChange={(event) => {
@@ -104,6 +105,15 @@ export function CustomerList() {
             placeholder="Search name, email, phone..."
             value={query}
           />
+          <select
+            aria-label="Sort customers"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-44"
+            onChange={(event) => { setSort(event.target.value as 'asc' | 'desc'); setPage(1); setLoading(true); }}
+            value={sort}
+          >
+            <option value="asc">Name A–Z</option>
+            <option value="desc">Name Z–A</option>
+          </select>
         </div>
       </CardHeader>
       <CardContent>

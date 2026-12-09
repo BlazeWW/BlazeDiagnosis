@@ -18,15 +18,17 @@ export async function GET(request: Request) {
     if (searchParams.has('page')) {
       const rawPage = searchParams.get('page') ?? '';
       const rawPageSize = searchParams.get('pageSize') ?? '25';
+      const sort = searchParams.get('sort') ?? 'asc';
       const page = Number(rawPage);
       const pageSize = Number(rawPageSize);
       if (!/^\d+$/.test(rawPage) || !/^\d+$/.test(rawPageSize) ||
         !Number.isSafeInteger(page) || page < 1 ||
         !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
-        !Number.isSafeInteger((page - 1) * pageSize)) {
+        !Number.isSafeInteger((page - 1) * pageSize) ||
+        (sort !== 'asc' && sort !== 'desc')) {
         throw new ApiRequestError('VALIDATION_ERROR', 400, 'Invalid pagination parameters.');
       }
-      const result = await searchCustomersPage(tenant.tenantId, query, page, pageSize);
+      const result = await searchCustomersPage(tenant.tenantId, query, page, pageSize, sort);
       return apiOk(result, { meta: { count: result.customers.length, page, pageSize, hasMore: result.hasMore } });
     }
     const customers = await searchCustomers(tenant.tenantId, query);

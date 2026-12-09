@@ -37,8 +37,8 @@ export async function fetchCustomers(query?: string) {
   });
 }
 
-export async function fetchCustomerPage(query: string, page: number) {
-  const params = new URLSearchParams({ q: query, page: String(page), pageSize: '25' });
+export async function fetchCustomerPage(query: string, page: number, sort: 'asc' | 'desc' = 'asc') {
+  const params = new URLSearchParams({ q: query, page: String(page), pageSize: '25', sort });
   return requestJson<{ customers: Customer[]; hasMore: boolean }>(
     `/api/customers?${params.toString()}`,
     { errorMessage: 'Failed to fetch customers.' },

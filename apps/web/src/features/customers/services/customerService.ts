@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { customers } from '@/db/schema';
@@ -125,6 +125,7 @@ export async function searchCustomersPage(
   query: string,
   page: number,
   pageSize: number,
+  sort: 'asc' | 'desc' = 'asc',
 ) {
   await requireTenantPermission(tenantId, 'customers.read');
   const matches = customerSearchCondition(query);
@@ -132,7 +133,11 @@ export async function searchCustomersPage(
     .select()
     .from(customers)
     .where(and(eq(customers.tenantId, tenantId), eq(customers.isArchived, false), matches))
-    .orderBy(asc(customers.lastName), asc(customers.firstName), asc(customers.id))
+    .orderBy(
+      sort === 'desc' ? desc(customers.lastName) : asc(customers.lastName),
+      sort === 'desc' ? desc(customers.firstName) : asc(customers.firstName),
+      asc(customers.id),
+    )
     .limit(pageSize + 1)
     .offset((page - 1) * pageSize);
 

@@ -68,6 +68,12 @@ describe('/api/vehicles', () => {
     expect(dbMock.select).not.toHaveBeenCalled();
   });
 
+  it('rejects unsupported vehicle sort order', async () => {
+    const response = await GET(new Request('http://localhost/api/vehicles?page=1&sort=random'));
+    expect(response.status).toBe(400);
+    expect(dbMock.select).not.toHaveBeenCalled();
+  });
+
   it('creates a vehicle', async () => {
     vehicleServiceMock.createVehicle.mockResolvedValue({ id: 'vehicle-1' });
 
