@@ -18,6 +18,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('q') ?? '').trim();
     const pattern = `%${escapeLikeSearch(search)}%`;
+    const fuel = (searchParams.get('fuel') ?? '').trim();
     const condition = and(
       eq(vehicles.tenantId, tenant.tenantId),
       eq(vehicles.isArchived, false),
@@ -27,6 +28,7 @@ export async function GET(request: Request) {
         ilike(vehicles.make, pattern),
         ilike(vehicles.model, pattern),
       ) : undefined,
+      fuel ? ilike(vehicles.fuelType, `%${escapeLikeSearch(fuel)}%`) : undefined,
     );
     if (searchParams.has('page')) {
       const rawPage = searchParams.get('page') ?? '';

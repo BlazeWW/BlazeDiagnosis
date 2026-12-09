@@ -43,6 +43,7 @@ export function VehicleList() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [sort, setSort] = useState<'asc' | 'desc'>('asc');
+  const [fuel, setFuel] = useState('');
   const [vehicles, setVehicles] = useState<DirectoryVehicle[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
@@ -69,7 +70,7 @@ export function VehicleList() {
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
-      const params = new URLSearchParams({ q: searchQuery.trim(), page: String(page), pageSize: '25', sort });
+      const params = new URLSearchParams({ q: searchQuery.trim(), page: String(page), pageSize: '25', sort, fuel: fuel.trim() });
       void requestJson<{ vehicles: DirectoryVehicle[]; hasMore: boolean }>(
         `/api/vehicles?${params.toString()}`,
         { errorMessage: 'Failed to load vehicles.' },
@@ -82,14 +83,15 @@ export function VehicleList() {
         })
         .catch(() => { if (active) setLoadError(true); })
         .finally(() => { if (active) setLoading(false); });
-    }, searchQuery ? 250 : 0);
+    }, searchQuery || fuel ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [searchQuery, page, retryKey, sort]);
+  }, [searchQuery, page, retryKey, sort, fuel]);
   const viewState = resolveDirectoryState({
     loading,
     failed: loadError,
     itemCount: vehicles.length,
   });
+  const hasFilters = Boolean(searchQuery.trim() || fuel.trim());
 
   if (viewState === 'loading') {
     return (
@@ -123,7 +125,7 @@ export function VehicleList() {
             Search active vehicles by registration, VIN, make, or model.
           </CardDescription>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:flex-row md:max-w-lg">
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap md:max-w-2xl">
           <div className="relative w-full">
             <Input
               aria-label="Search vehicles"
@@ -152,6 +154,13 @@ export function VehicleList() {
             <option value="asc">Make A–Z</option>
             <option value="desc">Make Z–A</option>
           </select>
+          <Input
+            aria-label="Filter vehicles by fuel type"
+            className="w-full sm:w-40"
+            onChange={(event) => { setFuel(event.target.value); setPage(1); setLoading(true); }}
+            placeholder="Fuel type"
+            value={fuel}
+          />
         </div>
       </CardHeader>
       <CardContent>
@@ -162,15 +171,15 @@ export function VehicleList() {
         ) : null}
         {viewState === 'empty' ? (
           <EmptyState
-            action={searchQuery ? (
-              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => { setSearchQuery(''); setPage(1); setLoading(true); }} type="button">
-                Clear search
+            action={hasFilters ? (
+              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => { setSearchQuery(''); setFuel(''); setPage(1); setLoading(true); }} type="button">
+                Clear filters
               </button>
             ) : undefined}
-            description={searchQuery
-              ? 'No vehicles match this search. Clear the search to see all vehicles.'
+            description={hasFilters
+              ? 'No vehicles match these filters. Clear them to see all vehicles.'
               : 'No vehicles have been added to this workshop yet.'}
-            title={searchQuery ? 'No matching vehicles' : 'No vehicles yet'}
+            title={hasFilters ? 'No matching vehicles' : 'No vehicles yet'}
           />
         ) : (
           <ResponsiveTable>

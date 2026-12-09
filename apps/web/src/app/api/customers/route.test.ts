@@ -56,7 +56,7 @@ describe('/api/customers', () => {
       customers: [{ id: 'customer-2' }], hasMore: true,
     });
     const response = await GET(new Request('http://localhost/api/customers?q=ben&page=2&pageSize=1'));
-    expect(customerServiceMock.searchCustomersPage).toHaveBeenCalledWith('tenant-1', 'ben', 2, 1, 'asc');
+    expect(customerServiceMock.searchCustomersPage).toHaveBeenCalledWith('tenant-1', 'ben', 2, 1, 'asc', 'all');
     await expect(readJson(response)).resolves.toMatchObject({
       data: { customers: [{ id: 'customer-2' }], hasMore: true },
       meta: { page: 2, pageSize: 1 },
@@ -71,6 +71,12 @@ describe('/api/customers', () => {
 
   it('rejects unsupported customer sort order', async () => {
     const response = await GET(new Request('http://localhost/api/customers?page=1&sort=random'));
+    expect(response.status).toBe(400);
+    expect(customerServiceMock.searchCustomersPage).not.toHaveBeenCalled();
+  });
+
+  it('rejects unsupported customer contact filter', async () => {
+    const response = await GET(new Request('http://localhost/api/customers?page=1&contact=unknown'));
     expect(response.status).toBe(400);
     expect(customerServiceMock.searchCustomersPage).not.toHaveBeenCalled();
   });

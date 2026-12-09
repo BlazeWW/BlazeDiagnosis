@@ -41,6 +41,7 @@ export function CustomerList() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<'asc' | 'desc'>('asc');
+  const [contact, setContact] = useState<'all' | 'email' | 'phone'>('all');
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
@@ -66,7 +67,7 @@ export function CustomerList() {
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
-      void fetchCustomerPage(query.trim(), page, sort)
+      void fetchCustomerPage(query.trim(), page, sort, contact)
         .then((data) => {
           if (!active) return;
           setCustomers(data.customers);
@@ -77,12 +78,13 @@ export function CustomerList() {
         .finally(() => { if (active) setLoading(false); });
     }, query ? 250 : 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [query, page, retryKey, sort]);
+  }, [query, page, retryKey, sort, contact]);
   const viewState = resolveDirectoryState({
     loading,
     failed: loadError,
     itemCount: customers.length,
   });
+  const hasFilters = Boolean(query.trim()) || contact !== 'all';
 
   return (
     <Card>
@@ -94,7 +96,7 @@ export function CustomerList() {
             service request.
           </CardDescription>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:flex-row md:max-w-lg">
+        <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap md:max-w-2xl">
           <Input
             aria-label="Search customers"
             onChange={(event) => {
@@ -113,6 +115,16 @@ export function CustomerList() {
           >
             <option value="asc">Name A–Z</option>
             <option value="desc">Name Z–A</option>
+          </select>
+          <select
+            aria-label="Filter customers by contact"
+            className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm sm:w-44"
+            onChange={(event) => { setContact(event.target.value as 'all' | 'email' | 'phone'); setPage(1); setLoading(true); }}
+            value={contact}
+          >
+            <option value="all">All contacts</option>
+            <option value="email">Has email</option>
+            <option value="phone">Has phone</option>
           </select>
         </div>
       </CardHeader>
@@ -134,15 +146,15 @@ export function CustomerList() {
 
         {viewState === 'empty' ? (
           <EmptyState
-            action={query ? (
-              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => { setQuery(''); setPage(1); setLoading(true); }} type="button">
-                Clear search
+            action={hasFilters ? (
+              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => { setQuery(''); setContact('all'); setPage(1); setLoading(true); }} type="button">
+                Clear filters
               </button>
             ) : undefined}
-            description={query
-              ? 'No customer records match this search. Clear the search to see all customers.'
+            description={hasFilters
+              ? 'No customer records match these filters. Clear them to see all customers.'
               : 'No customers have been added to this workshop yet.'}
-            title={query ? 'No matching customers' : 'No customers yet'}
+            title={hasFilters ? 'No matching customers' : 'No customers yet'}
           />
         ) : null}
 

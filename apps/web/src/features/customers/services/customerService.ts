@@ -126,13 +126,20 @@ export async function searchCustomersPage(
   page: number,
   pageSize: number,
   sort: 'asc' | 'desc' = 'asc',
+  contact: 'all' | 'email' | 'phone' = 'all',
 ) {
   await requireTenantPermission(tenantId, 'customers.read');
   const matches = customerSearchCondition(query);
   const rows = await db
     .select()
     .from(customers)
-    .where(and(eq(customers.tenantId, tenantId), eq(customers.isArchived, false), matches))
+    .where(and(
+      eq(customers.tenantId, tenantId),
+      eq(customers.isArchived, false),
+      matches,
+      contact === 'email' ? ne(customers.email, '') : undefined,
+      contact === 'phone' ? ne(customers.phone, '') : undefined,
+    ))
     .orderBy(
       sort === 'desc' ? desc(customers.lastName) : asc(customers.lastName),
       sort === 'desc' ? desc(customers.firstName) : asc(customers.firstName),
