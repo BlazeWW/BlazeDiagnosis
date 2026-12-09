@@ -10,6 +10,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { createCustomerVehicleIntake } from '@/lib/apiClient';
+import {
+  customerIntakeCustomerSchema,
+  customerIntakeVehicleSchema,
+} from '@/features/customers/schemas/customerVehicleIntakeSchema';
   
 import type {
   CustomerVehicleIntake,
@@ -74,6 +78,7 @@ export function CustomerVehicleWizard() {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupSuccess, setLookupSuccess] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const activeStep = steps[stepIndex];
 
   const completionScore = useMemo(() => {
@@ -92,17 +97,43 @@ export function CustomerVehicleWizard() {
   const updateCustomer = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = event.currentTarget;
     setCustomer((current) => ({ ...current, [name]: value }));
+    setFieldErrors((current) => ({ ...current, [name]: '' }));
+    setStatusMessage(null);
   };
 
   const updateVehicle = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = event.currentTarget;
     setVehicle((current) => ({ ...current, [name]: name === 'vin' ? value.toUpperCase() : value, }));
+    setFieldErrors((current) => ({ ...current, [name]: '' }));
+    setStatusMessage(null);
   };
 
-  const canContinueFromCustomer = Boolean(customer.firstName && customer.lastName && (customer.email || customer.phone));
-  const canContinueFromVehicle = Boolean(vehicle.registrationNumber && vehicle.make && vehicle.model);
+  const validateStep = (step: 'customer' | 'vehicle') => {
+    const result = step === 'customer'
+      ? customerIntakeCustomerSchema.safeParse(customer)
+      : customerIntakeVehicleSchema.safeParse(vehicle);
+    if (result.success) {
+      setFieldErrors({});
+      setStatusMessage(null);
+      return true;
+    }
+    const errors: Record<string, string> = {};
+    for (const issue of result.error.issues) {
+      const field = String(issue.path[0] ?? '');
+      if (field && !errors[field]) errors[field] = issue.message;
+    }
+    setFieldErrors(errors);
+    setStatusMessage('Correct the highlighted fields to continue.');
+    const firstField = String(result.error.issues[0]?.path[0] ?? '');
+    requestAnimationFrame(() => document.getElementById(firstField)?.focus());
+    return false;
+  };
 
-  const next = () => setStepIndex((current) => Math.min(current + 1, steps.length - 1));
+  const next = () => {
+    if (activeStep.key === 'customer' && !validateStep('customer')) return;
+    if (activeStep.key === 'vehicle' && !validateStep('vehicle')) return;
+    setStepIndex((current) => Math.min(current + 1, steps.length - 1));
+  };
   const back = () => setStepIndex((current) => Math.max(current - 1, 0));
   const handleVinLookup = async () => {
     if (vehicle.vin.length !== 17) {
@@ -162,6 +193,8 @@ export function CustomerVehicleWizard() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!validateStep('customer')) { setStepIndex(0); return; }
+    if (!validateStep('vehicle')) { setStepIndex(1); return; }
     setIsSubmitting(true);
     setStatusMessage(null);
     
@@ -195,6 +228,8 @@ export function CustomerVehicleWizard() {
     setVehicle(vehicleInitialState);
     setSavedIntake(null);
     setStepIndex(0);
+    setFieldErrors({});
+    setStatusMessage(null);
   };
 
   return (
@@ -260,7 +295,7 @@ export function CustomerVehicleWizard() {
 
           <form className="grid gap-6" onSubmit={handleSubmit}>
             {activeStep.key === 'customer' ? (
-              <CustomerStep customer={customer} onChange={updateCustomer} />
+              <CustomerStep customer={customer} errors={fieldErrors} onChange={updateCustomer} />
             ) : null}
 
             {activeStep.key === 'vehicle' ? (
@@ -271,6 +306,7 @@ export function CustomerVehicleWizard() {
                 lookupLoading={lookupLoading}
                 lookupError={lookupError}
                 lookupSuccess={lookupSuccess}
+                errors={fieldErrors}
               />
             ) : null}
 
@@ -286,7 +322,6 @@ export function CustomerVehicleWizard() {
                 </Button>
                 {activeStep.key !== 'review' ? (
                   <Button
-                    disabled={activeStep.key === 'customer' ? !canContinueFromCustomer : !canContinueFromVehicle}
                     onClick={next}
                     type="button"
                     variant="accent"
@@ -316,24 +351,26 @@ export function CustomerVehicleWizard() {
 
 function CustomerStep({
   customer,
+  errors,
   onChange,
 }: {
   customer: CustomerWizardCustomer;
+  errors: Record<string, string>;
   onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
 }) {
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="firstName" label="First name">
+        <FormField error={errors.firstName} id="firstName" label="First name" required>
           <Input autoComplete="given-name" id="firstName" name="firstName" onChange={onChange} required value={customer.firstName} />
         </FormField>
-        <FormField id="lastName" label="Last name">
+        <FormField error={errors.lastName} id="lastName" label="Last name" required>
           <Input autoComplete="family-name" id="lastName" name="lastName" onChange={onChange} required value={customer.lastName} />
         </FormField>
-        <FormField id="email" label="Email">
+        <FormField error={errors.email} id="email" label="Email">
           <Input autoComplete="email" id="email" name="email" onChange={onChange} type="email" value={customer.email} />
         </FormField>
-        <FormField id="phone" label="Mobile / phone">
+        <FormField error={errors.phone} id="phone" label="Mobile / phone">
           <Input autoComplete="tel" id="phone" name="phone" onChange={onChange} value={customer.phone} />
         </FormField>
         <FormField id="companyName" label="Company / fleet name">
@@ -383,6 +420,7 @@ function CustomerStep({
 function VehicleStep({
   onChange,
   vehicle,
+  errors,
   onLookup,
   lookupLoading,
   lookupError,
@@ -390,6 +428,7 @@ function VehicleStep({
 }: {
   onChange: (event: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => void;
   vehicle: CustomerWizardVehicle;
+  errors: Record<string, string>;
   onLookup: () => Promise<void>;
   lookupLoading: boolean;
   lookupError: string | null;
@@ -398,10 +437,10 @@ function VehicleStep({
   return (
     <div className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <FormField id="registrationNumber" label="Registration number">
+        <FormField error={errors.registrationNumber} id="registrationNumber" label="Registration number" required>
           <Input id="registrationNumber" name="registrationNumber" onChange={onChange} required value={vehicle.registrationNumber} />
         </FormField>
-        <FormField id="vin" label="VIN">
+        <FormField error={errors.vin} id="vin" label="VIN">
           <Input id="vin" name="vin" maxLength={17} onChange={onChange} value={vehicle.vin} placeholder="17-character VIN" />
           <Button
           type="button"
@@ -431,16 +470,16 @@ function VehicleStep({
               </p>
             )}
         </FormField>
-        <FormField id="mileage" label="Mileage / odometer">
+        <FormField error={errors.mileage} id="mileage" label="Mileage / odometer">
           <Input id="mileage" inputMode="numeric" name="mileage" onChange={onChange} value={vehicle.mileage} />
         </FormField>
-        <FormField id="make" label="Make">
+        <FormField error={errors.make} id="make" label="Make" required>
           <Input id="make" name="make" onChange={onChange} required value={vehicle.make} />
         </FormField>
-        <FormField id="model" label="Model">
+        <FormField error={errors.model} id="model" label="Model" required>
           <Input id="model" name="model" onChange={onChange} required value={vehicle.model} />
         </FormField>
-        <FormField id="year" label="Year">
+        <FormField error={errors.year} id="year" label="Year">
           <Input id="year" inputMode="numeric" name="year" onChange={onChange} value={vehicle.year} />
         </FormField>
         <FormField id="color" label="Color">
@@ -556,4 +595,5 @@ function ReviewCard({ rows, title }: { rows: [string, string][]; title: string }
     </div>
   );
 }
+
 

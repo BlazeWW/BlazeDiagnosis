@@ -46,6 +46,7 @@ describe('customer schemas', () => {
         email: '',
         firstName: 'Jane',
         lastName: 'Customer',
+        phone: '0820000000',
       },
       vehicle: {
         make: 'Toyota',
@@ -60,4 +61,22 @@ describe('customer schemas', () => {
     expect(parsed.vehicle.mileage).toBe(125000);
     expect(parsed.vehicle.year).toBe(2020);
   });
+
+  it('requires a reachable contact and rejects whitespace-only names', () => {
+    const customer = { firstName: ' ', lastName: 'Customer', email: '', phone: '' };
+    const result = customerVehicleIntakeSchema.safeParse({
+      customer,
+      vehicle: { make: 'Toyota', model: 'Hilux', registrationNumber: 'CA123456' },
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an incomplete VIN and out-of-range year', () => {
+    const result = customerVehicleIntakeSchema.safeParse({
+      customer: { firstName: 'Jane', lastName: 'Customer', phone: '0820000000' },
+      vehicle: { make: 'Toyota', model: 'Hilux', registrationNumber: 'CA123456', vin: 'SHORT', year: '1800' },
+    });
+    expect(result.success).toBe(false);
+  });
 });
+
