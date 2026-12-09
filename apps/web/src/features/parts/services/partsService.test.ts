@@ -69,6 +69,26 @@ describe('partsService - createPartsRequestDraft', () => {
       'Invalid quantity'
     );
   });
+
+  it.each(['Infinity', '1.001', '10000000000'])(
+    'rejects out-of-range quantity %s before writing', async (quantity) => {
+      dbMock.query.jobCards.findFirst.mockResolvedValueOnce({ id: 'job-1' });
+      await expect(createPartsRequestDraft({
+        jobCardId: 'job-1', items: [{ partId: 'part-1', quantity }],
+      })).rejects.toThrow('Invalid quantity');
+      expect(dbMock.transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects empty items and blank part identifiers', async () => {
+    dbMock.query.jobCards.findFirst.mockResolvedValue({ id: 'job-1' });
+    await expect(createPartsRequestDraft({ jobCardId: 'job-1', items: [] }))
+      .rejects.toThrow('At least one part is required');
+    await expect(createPartsRequestDraft({
+      jobCardId: 'job-1', items: [{ partId: ' ', quantity: '1' }],
+    })).rejects.toThrow('Invalid part');
+    expect(dbMock.transaction).not.toHaveBeenCalled();
+  });
     it('persists a valid parts request and line items for the correct tenant', async () => {
     // Mock the DB finding the job card
     dbMock.query.jobCards.findFirst.mockResolvedValueOnce({ id: 'job-1', tenantId: 'tenant-A' });

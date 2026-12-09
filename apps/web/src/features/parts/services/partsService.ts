@@ -99,15 +99,22 @@ export async function createPartsRequestDraft(input: ICreatePartsRequestPayload)
     throw new Error('Job card not found or unauthorized');
   }
 
-  // 2. BD-031 FIX: Validate quantities
+  // Validate the items before opening a write transaction.
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error('At least one part is required');
+  }
   for (const item of input.items) {
     const qty = Number(item.quantity);
-    if (isNaN(qty) || qty <= 0) {
+    if (typeof item.partId !== 'string' || !item.partId.trim()) {
+      throw new Error('Invalid part');
+    }
+    if (!Number.isFinite(qty) || qty <= 0 || qty > 9_999_999_999.99 ||
+      Math.abs(qty * 100 - Math.round(qty * 100)) >= 0.000001) {
       throw new Error('Invalid quantity');
     }
   }
 
-  // 3. Proceed with the transaction
+  // Proceed with the transaction.
   return await db.transaction(async (tx) => {
     const [partsRequest] = await tx
       .insert(partsRequests)
