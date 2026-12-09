@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 type ErrorStateProps = {
   message?: string;
@@ -12,15 +12,18 @@ export function ErrorState({
   onRetry,
 }: ErrorStateProps) {
   const [isRetrying, setIsRetrying] = useState(false);
+  const retryInFlight = useRef(false);
 
   async function handleRetry() {
-    if (!onRetry || isRetrying) return;
+    if (!onRetry || retryInFlight.current) return;
 
+    retryInFlight.current = true;
     setIsRetrying(true);
 
     try {
       await onRetry();
     } finally {
+      retryInFlight.current = false;
       setIsRetrying(false);
     }
   }
@@ -28,7 +31,7 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center gap-3 rounded-xl border border-destructive/30 p-8 text-center"
+      className="flex flex-col items-center justify-center gap-3 rounded-xl border border-destructive/30 p-5 text-center sm:p-8"
     >
       <h3 className="font-semibold text-destructive">
         Unable to load information
@@ -43,7 +46,8 @@ export function ErrorState({
           type="button"
           onClick={handleRetry}
           disabled={isRetrying}
-          className="rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:cursor-not-allowed disabled:opacity-50"
+          aria-busy={isRetrying}
+          className="w-full rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           {isRetrying ? 'Retrying...' : 'Try again'}
         </button>
@@ -51,3 +55,4 @@ export function ErrorState({
     </div>
   );
 }
+
