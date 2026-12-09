@@ -262,35 +262,38 @@ export async function POST(request: Request) {
       return apiError('VALIDATION_ERROR', 'Response items must belong to the parts request.', 422);
     }
 
-    const [response] = await db
-      .insert(supplierResponses)
-      .values({
-        deliveryFee: String(input.deliveryFee ?? 0),
-        eta: input.eta ? new Date(input.eta) : undefined,
-        partsRequestId: input.partsRequestId,
-        status: 'submitted',
-        subtotal: String(input.subtotal),
-        supplierId: input.supplierId,
-        taxTotal: String(input.tax),
-        tenantId: tenant.tenantId,
-        total: String(input.total),
-      })
-      .returning();
+    const response = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(supplierResponses)
+        .values({
+          deliveryFee: String(input.deliveryFee ?? 0),
+          eta: input.eta ? new Date(input.eta) : undefined,
+          partsRequestId: input.partsRequestId,
+          status: 'submitted',
+          subtotal: String(input.subtotal),
+          supplierId: input.supplierId,
+          taxTotal: String(input.tax),
+          tenantId: tenant.tenantId,
+          total: String(input.total),
+        })
+        .returning();
 
-    const itemValues: (typeof supplierResponseItems.$inferInsert)[] =
-      input.items.map((item) => ({
-        availabilityStatus: item.availability,
-        brand: item.brand,
-        partName: item.partName,
-        partNumber: item.partNumber,
-        partsRequestItemId: item.partId,
-        quantityAvailable: String(item.quantityAvailable),
-        supplierResponseId: response.id,
-        tenantId: tenant.tenantId,
-        unitPrice: String(item.unitPrice),
-      }));
+      const itemValues: (typeof supplierResponseItems.$inferInsert)[] =
+        input.items.map((item) => ({
+          availabilityStatus: item.availability,
+          brand: item.brand,
+          partName: item.partName,
+          partNumber: item.partNumber,
+          partsRequestItemId: item.partId,
+          quantityAvailable: String(item.quantityAvailable),
+          supplierResponseId: created.id,
+          tenantId: tenant.tenantId,
+          unitPrice: String(item.unitPrice),
+        }));
 
-    await db.insert(supplierResponseItems).values(itemValues);
+      await tx.insert(supplierResponseItems).values(itemValues);
+      return created;
+    });
 
     return apiCreated({ response });
   } catch (error) {

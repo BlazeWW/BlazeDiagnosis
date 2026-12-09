@@ -10,6 +10,7 @@ const tenantContextMock = vi.hoisted(() => ({
 const dbMock = vi.hoisted(() => ({
   insert: vi.fn(),
   select: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 const sessionMock = vi.hoisted(() => ({ getCurrentUser: vi.fn() }));
@@ -50,6 +51,7 @@ describe('/api/supplier-responses', () => {
     });
     sessionMock.getCurrentUser.mockResolvedValue({ tenantRole: 'site_manager' });
     guardsMock.requireTenantPermission.mockResolvedValue(undefined);
+    dbMock.transaction.mockImplementation((callback) => callback({ insert: dbMock.insert }));
   });
 
   it('requires partsRequestId for GET', async () => {
@@ -183,6 +185,7 @@ describe('/api/supplier-responses', () => {
         tenantId: 'tenant-1',
       }),
     ]);
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
   });
 
   it('rejects invalid supplier response payloads', async () => {
@@ -208,6 +211,7 @@ describe('/api/supplier-responses', () => {
     expect(guardsMock.requireTenantPermission).toHaveBeenCalledWith('tenant-1', 'supplier.requests.respond');
     expect(dbMock.select).not.toHaveBeenCalled();
     expect(dbMock.insert).not.toHaveBeenCalled();
+    expect(dbMock.transaction).not.toHaveBeenCalled();
   });
 
   it('rejects requests when tenant access is denied', async () => {
@@ -294,6 +298,22 @@ describe('/api/supplier-responses', () => {
     }));
     expect(response.status).toBe(422);
     expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
+  it('fails the response transaction when an item insert fails', async () => {
+    queueSelects([[{ id: uuid }], [{ id: uuid }], [{ id: uuid }]]);
+    dbMock.insert
+      .mockReturnValueOnce({ values: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([{ id: 'response-1' }]) })) })
+      .mockReturnValueOnce({ values: vi.fn().mockRejectedValue(new Error('Item insert failed')) });
+
+    const response = await POST(jsonRequest('http://localhost/api/supplier-responses', {
+      items: [{ partId: uuid, partName: 'Brake pads', quantityAvailable: 1, unitPrice: 10 }],
+      partsRequestId: uuid,
+      supplierId: uuid,
+    }));
+
+    expect(response.status).toBe(500);
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
   });
   
 });
