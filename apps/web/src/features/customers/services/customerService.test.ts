@@ -40,6 +40,7 @@ describe('customerService', () => {
     authGuardMock.requireTenantPermission.mockResolvedValue(undefined);
   });
 
+
   it('creates a customer when duplicate checks pass', async () => {
     mockSelectLimitSequence([[], []]);
     dbMock.insert.mockReturnValue({
@@ -140,3 +141,4 @@ describe('customerService', () => {
     );
   });
 });
+

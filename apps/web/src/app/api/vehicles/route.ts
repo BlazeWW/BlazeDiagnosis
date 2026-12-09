@@ -7,6 +7,7 @@ import { createVehicle } from '@/features/vehicles/services/vehicleService';
 import { ApiRequestError, apiCreated, apiOk, handleApiError } from '@/lib/api/response';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
 import { requireTenantPermission, TenantAccessError } from '@/lib/authorization/guards';
+import { escapeLikeSearch } from '@/lib/search/escapeLikeSearch';
 
 const routeName = '/api/vehicles';
 
@@ -16,14 +17,15 @@ export async function GET(request: Request) {
     await requireTenantPermission(tenant.tenantId, 'vehicles.read');
     const { searchParams } = new URL(request.url);
     const search = (searchParams.get('q') ?? '').trim();
+    const pattern = `%${escapeLikeSearch(search)}%`;
     const condition = and(
       eq(vehicles.tenantId, tenant.tenantId),
       eq(vehicles.isArchived, false),
       search ? or(
-        ilike(vehicles.registrationNumber, `%${search}%`),
-        ilike(vehicles.vin, `%${search}%`),
-        ilike(vehicles.make, `%${search}%`),
-        ilike(vehicles.model, `%${search}%`),
+        ilike(vehicles.registrationNumber, pattern),
+        ilike(vehicles.vin, pattern),
+        ilike(vehicles.make, pattern),
+        ilike(vehicles.model, pattern),
       ) : undefined,
     );
     if (searchParams.has('page')) {

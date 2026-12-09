@@ -1,10 +1,11 @@
-import { and, asc, eq, ilike, ne, or } from 'drizzle-orm';
+import { and, asc, eq, ilike, ne, or, sql } from 'drizzle-orm';
 
 import { db } from '@/db/client';
 import { customers } from '@/db/schema';
 import { createVehicle } from '@/features/vehicles/services/vehicleService';
 import { ApiRequestError } from '@/lib/api/response';
 import { requireTenantPermission } from '@/lib/authorization/guards';
+import { escapeLikeSearch } from '@/lib/search/escapeLikeSearch';
 
 import type {
   CreateCustomerInput,
@@ -94,8 +95,6 @@ export async function createCustomer(
 export async function searchCustomers(tenantId: string, query: string) {
   await requireTenantPermission(tenantId, 'customers.read');
 
-  const trimmedQuery = query.trim();
-
   return db
     .select()
     .from(customers)
@@ -103,16 +102,22 @@ export async function searchCustomers(tenantId: string, query: string) {
       and(
         eq(customers.tenantId, tenantId),
         eq(customers.isArchived, false),
-        trimmedQuery
-          ? or(
-              ilike(customers.firstName, `%${trimmedQuery}%`),
-              ilike(customers.lastName, `%${trimmedQuery}%`),
-              ilike(customers.email, `%${trimmedQuery}%`),
-              ilike(customers.phone, `%${trimmedQuery}%`),
-            )
-          : undefined,
+        customerSearchCondition(query),
       ),
     );
+}
+
+function customerSearchCondition(query: string) {
+  const search = query.trim();
+  if (!search) return undefined;
+  const pattern = `%${escapeLikeSearch(search)}%`;
+  return or(
+    ilike(customers.firstName, pattern),
+    ilike(customers.lastName, pattern),
+    ilike(sql`${customers.firstName} || ' ' || ${customers.lastName}`, pattern),
+    ilike(customers.email, pattern),
+    ilike(customers.phone, pattern),
+  );
 }
 
 export async function searchCustomersPage(
@@ -122,15 +127,7 @@ export async function searchCustomersPage(
   pageSize: number,
 ) {
   await requireTenantPermission(tenantId, 'customers.read');
-  const search = query.trim();
-  const matches = search
-    ? or(
-        ilike(customers.firstName, `%${search}%`),
-        ilike(customers.lastName, `%${search}%`),
-        ilike(customers.email, `%${search}%`),
-        ilike(customers.phone, `%${search}%`),
-      )
-    : undefined;
+  const matches = customerSearchCondition(query);
   const rows = await db
     .select()
     .from(customers)
