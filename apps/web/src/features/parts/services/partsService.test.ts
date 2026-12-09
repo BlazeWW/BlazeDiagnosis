@@ -26,7 +26,7 @@ describe('partsService - createPartsRequestDraft', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tenantContextMock.requireTenantContext.mockResolvedValue({ tenantId: 'tenant-A' });
-    permissionMock.requireTenantPermission.mockResolvedValue(undefined);
+    permissionMock.requireTenantPermission.mockResolvedValue({ id: 'user-1' });
   });
 
   it('denies a request without parts permission before database access', async () => {
@@ -94,6 +94,9 @@ describe('partsService - createPartsRequestDraft', () => {
     // Assert it worked
     expect(result).toEqual({ id: 'req-123' });
     expect(dbMock.transaction).toHaveBeenCalled();
+    expect(mockTx.insert.mock.results[0]?.value.values).toHaveBeenCalledWith(
+      expect.objectContaining({ requestedByUserId: 'user-1' }),
+    );
   });
 });
 

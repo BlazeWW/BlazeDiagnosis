@@ -7,11 +7,10 @@ import { createPurchaseOrder } from './purchaseOrderService';
 export async function createPartsRequestWithItems(
   tenantId: string,
   jobCardId: string,
-  staffId: string,
   items: Array<{ notes?: string; partId: string; quantity: number }>,
   notes?: string,
 ) {
-  await requireTenantPermission(tenantId, 'parts.request');
+  const user = await requireTenantPermission(tenantId, 'parts.request');
 
   return db.transaction(async (tx) => {
     const [request] = await tx
@@ -19,7 +18,7 @@ export async function createPartsRequestWithItems(
       .values({
         jobCardId,
         notes,
-        requestedByUserId: staffId,
+        requestedByUserId: user.id,
         status: 'draft',
         tenantId,
       })
@@ -50,3 +49,4 @@ export async function approveSupplierResponse(
 ) {
   return createPurchaseOrder(tenantId, supplierResponseId);
 }
+

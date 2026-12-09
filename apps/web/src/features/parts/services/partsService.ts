@@ -21,7 +21,6 @@ export interface ICreatePartPayload {
 
 export interface ICreatePartsRequestPayload {
   jobCardId: string;
-  staffId?: string;
   notes?: string;
   items: {
     partId: string;
@@ -86,7 +85,7 @@ export async function getTenantPartsRequests(jobCardId: string) {
 
 export async function createPartsRequestDraft(input: ICreatePartsRequestPayload) {
   const tenant = await requireTenantContext();
-  await requireTenantPermission(tenant.tenantId, 'parts.request');
+  const user = await requireTenantPermission(tenant.tenantId, 'parts.request');
   
   // 1. BD-031 FIX: Verify job card belongs to this tenant
   const jobCard = await db.query.jobCards.findFirst({
@@ -115,7 +114,7 @@ export async function createPartsRequestDraft(input: ICreatePartsRequestPayload)
       .values({
         jobCardId: input.jobCardId,
         notes: input.notes,
-        requestedByUserId: input.staffId,
+        requestedByUserId: user.id,
         status: 'draft',
         tenantId: tenant.tenantId,
       })
