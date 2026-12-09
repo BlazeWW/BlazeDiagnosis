@@ -9,6 +9,7 @@ const vehicleServiceMock = vi.hoisted(() => ({
 const dbMock = vi.hoisted(() => ({
   insert: vi.fn(),
   select: vi.fn(),
+  transaction: vi.fn(),
   update: vi.fn(),
 }));
 
@@ -111,6 +112,8 @@ describe('customerService', () => {
 
   it('creates customer and vehicle records through the intake workflow', async () => {
     mockSelectLimitSequence([[], []]);
+    const transaction = { select: dbMock.select, insert: dbMock.insert };
+    dbMock.transaction.mockImplementationOnce((callback) => callback(transaction));
     dbMock.insert.mockReturnValue({
       values: vi.fn(() => ({
         returning: vi.fn(() => Promise.resolve([{ id: 'customer-1' }])),
@@ -138,6 +141,28 @@ describe('customerService', () => {
     expect(vehicleServiceMock.createVehicle).toHaveBeenCalledWith(
       'tenant-1',
       expect.objectContaining({ primaryCustomerId: 'customer-1' }),
+      transaction,
+    );
+  });
+
+  it('fails the intake transaction when vehicle creation fails', async () => {
+    mockSelectLimitSequence([[], []]);
+    const transaction = { select: dbMock.select, insert: dbMock.insert };
+    dbMock.transaction.mockImplementationOnce((callback) => callback(transaction));
+    dbMock.insert.mockReturnValue({
+      values: vi.fn(() => ({
+        returning: vi.fn().mockResolvedValue([{ id: 'customer-1' }]),
+      })),
+    });
+    vehicleServiceMock.createVehicle.mockRejectedValueOnce(new Error('Duplicate vehicle'));
+
+    await expect(createCustomerVehicleIntake('tenant-1', {
+      customer: { firstName: 'Jane', lastName: 'Customer', phone: '0820000000' },
+      vehicle: { make: 'Toyota', model: 'Hilux', registrationNumber: 'CA123456' },
+    })).rejects.toThrow('Duplicate vehicle');
+    expect(dbMock.transaction).toHaveBeenCalledOnce();
+    expect(vehicleServiceMock.createVehicle).toHaveBeenCalledWith(
+      'tenant-1', expect.objectContaining({ primaryCustomerId: 'customer-1' }), transaction,
     );
   });
 });

@@ -10,14 +10,18 @@ import { requireTenantPermission } from '@/lib/authorization/guards';
 
 import type { CreateVehicleInput } from '../schemas/vehicleSchema';
 
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 export async function createVehicle(
   tenantId: string,
   input: CreateVehicleInput,
+  transaction?: DbTransaction,
 ) {
   await requireTenantPermission(tenantId, 'vehicles.write');
+  const client = transaction ?? db;
 
   if (input.vin) {
-    const [existingVin] = await db
+    const [existingVin] = await client
       .select()
       .from(vehicles)
       .where(
@@ -35,7 +39,7 @@ export async function createVehicle(
   }
 
   if (input.registrationNumber) {
-    const [existingRegistration] = await db
+    const [existingRegistration] = await client
       .select()
       .from(vehicles)
       .where(
@@ -52,7 +56,7 @@ export async function createVehicle(
     }
   }
 
-  return db.transaction(async (tx) => {
+  const insertVehicle = async (tx: DbTransaction) => {
     const [vehicle] = await tx
       .insert(vehicles)
       .values({
@@ -89,7 +93,8 @@ export async function createVehicle(
     }
 
     return vehicle;
-  });
+  };
+  return transaction ? insertVehicle(transaction) : db.transaction(insertVehicle);
 }
 
 export async function listVehiclesForCustomer(
@@ -198,3 +203,4 @@ export async function deleteVehicle(tenantId: string, vehicleId: string) {
       )
     );
 }
+

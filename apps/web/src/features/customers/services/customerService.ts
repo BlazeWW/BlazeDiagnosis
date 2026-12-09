@@ -13,13 +13,17 @@ import type {
 } from '../schemas/customerSchema';
 import type { CustomerVehicleIntakeInput } from '../schemas/customerVehicleIntakeSchema';
 
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 async function assertUniqueCustomerContacts(
   tenantId: string,
   contacts: { email?: string | null; phone?: string | null },
   excludeCustomerId?: string,
+  transaction?: DbTransaction,
 ) {
+  const client = transaction ?? db;
   if (contacts.phone) {
-    const [existingPhone] = await db
+    const [existingPhone] = await client
       .select({ id: customers.id })
       .from(customers)
       .where(
@@ -42,7 +46,7 @@ async function assertUniqueCustomerContacts(
   }
 
   if (contacts.email) {
-    const [existingEmail] = await db
+    const [existingEmail] = await client
       .select({ id: customers.id })
       .from(customers)
       .where(
@@ -68,15 +72,17 @@ async function assertUniqueCustomerContacts(
 export async function createCustomer(
   tenantId: string,
   input: CreateCustomerInput,
+  transaction?: DbTransaction,
 ) {
   await requireTenantPermission(tenantId, 'customers.write');
+  const client = transaction ?? db;
 
   await assertUniqueCustomerContacts(tenantId, {
     email: input.email,
     phone: input.phone,
-  });
+  }, undefined, transaction);
 
-  const [customer] = await db
+  const [customer] = await client
     .insert(customers)
     .values({
       email: input.email,
@@ -248,40 +254,42 @@ export async function createCustomerVehicleIntake(
   tenantId: string,
   input: CustomerVehicleIntakeInput,
 ) {
-  const customer = await createCustomer(tenantId, {
-    email: input.customer.email || undefined,
-    firstName: input.customer.firstName,
-    lastName: input.customer.lastName,
-    notes: [
-      input.customer.notes,
-      input.customer.address,
-      input.customer.companyName,
-    ]
-      .filter(Boolean)
-      .join('\n'),
-    phone: input.customer.phone || undefined,
-    preferredLocale: 'en',
-  });
+  return db.transaction(async (transaction) => {
+    const customer = await createCustomer(tenantId, {
+      email: input.customer.email || undefined,
+      firstName: input.customer.firstName,
+      lastName: input.customer.lastName,
+      notes: [
+        input.customer.notes,
+        input.customer.address,
+        input.customer.companyName,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      phone: input.customer.phone || undefined,
+      preferredLocale: 'en',
+    }, transaction);
 
-  const vehicle = await createVehicle(tenantId, {
-    color: input.vehicle.color || undefined,
-    engineDetails: input.vehicle.engineDetails || undefined,
-    fuelType: input.vehicle.fuelType || undefined,
-    make: input.vehicle.make,
-    mileage:
-      typeof input.vehicle.mileage === 'number'
-        ? input.vehicle.mileage
-        : undefined,
-    model: input.vehicle.model,
-    notes: input.vehicle.notes || undefined,
-    primaryCustomerId: customer.id,
-    registrationNumber: input.vehicle.registrationNumber,
-    transmission: input.vehicle.transmission || undefined,
-    vin: input.vehicle.vin || undefined,
-    year:
-      typeof input.vehicle.year === 'number' ? input.vehicle.year : undefined,
-  });
+    const vehicle = await createVehicle(tenantId, {
+      color: input.vehicle.color || undefined,
+      engineDetails: input.vehicle.engineDetails || undefined,
+      fuelType: input.vehicle.fuelType || undefined,
+      make: input.vehicle.make,
+      mileage:
+        typeof input.vehicle.mileage === 'number'
+          ? input.vehicle.mileage
+          : undefined,
+      model: input.vehicle.model,
+      notes: input.vehicle.notes || undefined,
+      primaryCustomerId: customer.id,
+      registrationNumber: input.vehicle.registrationNumber,
+      transmission: input.vehicle.transmission || undefined,
+      vin: input.vehicle.vin || undefined,
+      year:
+        typeof input.vehicle.year === 'number' ? input.vehicle.year : undefined,
+    }, transaction);
 
-  return { customer, vehicle };
+    return { customer, vehicle };
+  });
 }
 
