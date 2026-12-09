@@ -44,6 +44,15 @@ describe('quoteService', () => {
     expect(dbMock.execute).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects a job card and customer pair outside the tenant', async () => {
+    dbMock.execute.mockResolvedValueOnce({ rows: [] });
+
+    await expect(
+      createQuoteFromJobCard('tenant-1', 'job-1', 'customer-2'),
+    ).rejects.toThrow('Job card and customer not found for this tenant.');
+    expect(dbMock.execute).toHaveBeenCalledTimes(1);
+  });
+
   it('returns a quote with its line items', async () => {
     dbMock.execute
       .mockResolvedValueOnce({ rows: [{ id: 'quote-1' }] })
@@ -309,3 +318,4 @@ describe('BD-025: screen and server totals agree', () => {
     expect(saved).toContain('218.50');
   });
 });
+

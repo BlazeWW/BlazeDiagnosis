@@ -35,7 +35,6 @@ export async function createQuoteFromJobCard(
   jobCardId: string,
   customerId: string,
 ) {
-  console.log("createQuoteFromJobCard called with:", { tenantId, jobCardId, customerId });
   
   if (!tenantId) throw new Error("Tenant ID is required");
   if (!jobCardId) throw new Error("Job Card ID is required");
@@ -44,28 +43,26 @@ export async function createQuoteFromJobCard(
   await requireTenantPermission(tenantId, 'quotes.create');
 
   const quoteNumber = `Q-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-  console.log("Generated quote number:", quoteNumber);
 
   const result = await db.execute(sql`
     INSERT INTO quotes (
       tenant_id, job_card_id, customer_id, quote_number, 
       version, status, subtotal, tax_total, discount_total, total
-    ) VALUES (
-      ${tenantId}::uuid,
-      ${jobCardId}::uuid,
-      ${customerId}::uuid,
-      ${quoteNumber},
-      '1',
-      'draft',
-      '0',
-      '0',
-      '0',
-      '0'
-    ) RETURNING *
+    )
+    SELECT j.tenant_id, j.id, j.customer_id, ${quoteNumber},
+      '1', 'draft', '0', '0', '0', '0'
+    FROM job_cards j
+    JOIN customers c ON c.id = j.customer_id AND c.tenant_id = j.tenant_id
+    WHERE j.tenant_id = ${tenantId}::uuid
+      AND j.id = ${jobCardId}::uuid
+      AND j.customer_id = ${customerId}::uuid
+    RETURNING *
   `);
 
   const quote = getFirstRow(result);
-  console.log("Quote created successfully:", quote);
+  if (!quote) {
+    throw new Error('Job card and customer not found for this tenant.');
+  }
   return quote;
 }
 
@@ -566,3 +563,4 @@ export async function getQuoteApprovalEvents(
 
   return getRows(result);
 }
+
