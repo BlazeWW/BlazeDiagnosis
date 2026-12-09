@@ -144,13 +144,7 @@ describe('/api/supplier-responses', () => {
     const responseValues = vi.fn(() => ({ returning }));
     const itemValues = vi.fn(() => Promise.resolve());
 
-    dbMock.select.mockReturnValueOnce({
-      from: vi.fn(() => ({
-        where: vi.fn(() => ({
-          limit: vi.fn(() => Promise.resolve([{ id: uuid }])),
-        })),
-      })),
-    });
+    queueSelects([[{ id: uuid }], [{ id: uuid }], [{ id: uuid }]]);
 
     dbMock.insert
       .mockReturnValueOnce({ values: responseValues })
@@ -207,6 +201,15 @@ describe('/api/supplier-responses', () => {
     });
   });
 
+  it('requires supplier response permission before reading the payload', async () => {
+    guardsMock.requireTenantPermission.mockRejectedValueOnce(new TenantAccessError());
+    const response = await POST(jsonRequest('http://localhost/api/supplier-responses', {}));
+    expect(response.status).toBe(403);
+    expect(guardsMock.requireTenantPermission).toHaveBeenCalledWith('tenant-1', 'supplier.requests.respond');
+    expect(dbMock.select).not.toHaveBeenCalled();
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
+
   it('rejects requests when tenant access is denied', async () => {
     tenantContextMock.requireTenantContext.mockRejectedValue(
       new TenantAccessError(),
@@ -251,7 +254,7 @@ describe('/api/supplier-responses', () => {
   });
 
   it('allows POST when supplierId is linked to the caller tenant', async () => {
-    queueSelects([[{ id: uuid }]]);
+    queueSelects([[{ id: uuid }], [{ id: uuid }], [{ id: uuid }]]);
 
     const returning = vi.fn(() => Promise.resolve([{ id: 'response-1' }]));
     const responseValues = vi.fn(() => ({ returning }));
@@ -281,5 +284,17 @@ describe('/api/supplier-responses', () => {
 
     expect(response.status).toBe(201);
   });
+
+  it('rejects response items from another request before inserting', async () => {
+    queueSelects([[{ id: uuid }], [{ id: uuid }], []]);
+    const response = await POST(jsonRequest('http://localhost/api/supplier-responses', {
+      items: [{ partId: uuid, partName: 'Brake pads', quantityAvailable: 1, unitPrice: 10 }],
+      partsRequestId: uuid,
+      supplierId: uuid,
+    }));
+    expect(response.status).toBe(422);
+    expect(dbMock.insert).not.toHaveBeenCalled();
+  });
   
 });
+

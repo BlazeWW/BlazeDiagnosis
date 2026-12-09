@@ -208,6 +208,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const tenant = await requireTenantContext();
+    await requireTenantPermission(tenant.tenantId, 'supplier.requests.respond');
     const rawBody = await request.json();
 
     if (rawBody.tenantId && rawBody.tenantId !== tenant.tenantId) {
@@ -234,6 +235,31 @@ export async function POST(request: Request) {
         'Supplier is not active for this tenant.',
         403,
       );
+    }
+
+    const [partsRequest] = await db
+      .select({ id: partsRequests.id })
+      .from(partsRequests)
+      .where(and(
+        eq(partsRequests.id, input.partsRequestId),
+        eq(partsRequests.tenantId, tenant.tenantId),
+      ))
+      .limit(1);
+    if (!partsRequest) {
+      return apiError('NOT_FOUND', 'Parts request not found.', 404);
+    }
+
+    const submittedItemIds = [...new Set(input.items.map((item) => item.partId))];
+    const requestItems = await db
+      .select({ id: partsRequestItems.id })
+      .from(partsRequestItems)
+      .where(and(
+        eq(partsRequestItems.tenantId, tenant.tenantId),
+        eq(partsRequestItems.partsRequestId, input.partsRequestId),
+        inArray(partsRequestItems.id, submittedItemIds),
+      ));
+    if (requestItems.length !== submittedItemIds.length) {
+      return apiError('VALIDATION_ERROR', 'Response items must belong to the parts request.', 422);
     }
 
     const [response] = await db
@@ -271,3 +297,4 @@ export async function POST(request: Request) {
     return handleApiError('POST /api/supplier-responses', error);
   }
 }
+
