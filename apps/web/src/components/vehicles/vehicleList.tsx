@@ -2,7 +2,7 @@
 
 import type { Route } from 'next';
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { StatusBadge } from '@/components/common/statusBadge';
 import {
@@ -11,6 +11,9 @@ import {
   tableCellClassName,
   tableHeadClassName,
 } from '@/components/data-display';
+import { ErrorState } from '@/components/data-display/errorState';
+import { LoadingState } from '@/components/data-display/loadingState';
+import { resolveDirectoryState } from '@/components/data-display/directoryState';
 import {
   Card,
   CardContent,
@@ -36,7 +39,8 @@ export function VehicleList() {
   const router = useRouter();
   const locale = params.locale ?? 'en';
 
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([]);
@@ -44,43 +48,52 @@ export function VehicleList() {
   const handleDelete = async (id: string) => {
     if (!confirm('Archive this vehicle?')) return;
 
+    setActionError(null);
     try {
       await deleteVehicle(id);
       setVehicles((current) => current.filter((vehicle) => vehicle.id !== id));
     } catch (deleteError) {
-      setError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : 'Failed to delete vehicle.',
-      );
+      void deleteError;
+      setActionError('Unable to archive the vehicle. Please try again.');
     }
   };
 
+  const loadVehicles = useCallback(async () => {
+    try {
+      const data = await requestJson<{ vehicles: VehicleRecord[] }>(
+        '/api/vehicles',
+        { errorMessage: 'Failed to load vehicles.' },
+      );
+      setVehicles(data.vehicles);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const retryVehicles = async () => {
+    setLoading(true);
+    await loadVehicles();
+  };
+
   useEffect(() => {
-    const loadVehicles = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        const data = await requestJson<{ vehicles: VehicleRecord[] }>(
-          '/api/vehicles',
-          {
-            errorMessage: 'Failed to load vehicles.',
-          },
-        );
-        setVehicles(data.vehicles);
-      } catch (fetchError) {
-        setError(
-          fetchError instanceof Error
-            ? fetchError.message
-            : 'Failed to load vehicles.',
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void loadVehicles();
+    let active = true;
+    void requestJson<{ vehicles: VehicleRecord[] }>(
+      '/api/vehicles',
+      { errorMessage: 'Failed to load vehicles.' },
+    )
+      .then((data) => {
+        if (active) setVehicles(data.vehicles);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   const filteredVehicles = useMemo(() => {
@@ -101,32 +114,33 @@ export function VehicleList() {
         vehicle.transmission,
         vehicle.year,
         vehicle.status,
-      ].some((value) => value.toLowerCase().includes(query)),
+      ].some((value) => String(value ?? '').toLowerCase().includes(query)),
     );
   }, [searchQuery, vehicles]);
+  const viewState = resolveDirectoryState({
+    loading,
+    failed: loadError,
+    itemCount: filteredVehicles.length,
+  });
 
-  if (loading) {
+  if (viewState === 'loading') {
     return (
       <Card>
-        <CardContent className="pt-6 text-sm text-muted-foreground">
-          Loading vehicles...
+        <CardContent className="pt-6">
+          <LoadingState message="Loading vehicles..." />
         </CardContent>
       </Card>
     );
   }
 
-  if (error) {
+  if (viewState === 'error') {
     return (
       <Card>
-        <CardContent className="flex flex-col items-start gap-3 pt-6">
-          <p className="text-sm text-destructive">{error}</p>
-          <button
-            className="text-sm text-muted-foreground underline hover:text-foreground"
-            onClick={() => window.location.reload()}
-            type="button"
-          >
-            Retry
-          </button>
+        <CardContent className="pt-6">
+          <ErrorState
+            message="We couldn't load the vehicle directory. Please try again."
+            onRetry={retryVehicles}
+          />
         </CardContent>
       </Card>
     );
@@ -163,10 +177,22 @@ export function VehicleList() {
         </div>
       </CardHeader>
       <CardContent>
-        {filteredVehicles.length === 0 ? (
+        {actionError ? (
+          <p role="alert" className="mb-4 text-sm text-destructive">
+            {actionError}
+          </p>
+        ) : null}
+        {viewState === 'empty' ? (
           <EmptyState
-            description="No vehicles match the current search. Clear the filter or capture a new vehicle."
-            title="No vehicles found"
+            action={searchQuery ? (
+              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setSearchQuery('')} type="button">
+                Clear search
+              </button>
+            ) : undefined}
+            description={searchQuery
+              ? 'No vehicles match this search. Clear the search to see all vehicles.'
+              : 'No vehicles have been added to this workshop yet.'}
+            title={searchQuery ? 'No matching vehicles' : 'No vehicles yet'}
           />
         ) : (
           <ResponsiveTable>
@@ -237,3 +263,4 @@ export function VehicleList() {
     </Card>
   );
 }
+

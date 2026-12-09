@@ -2,7 +2,7 @@
 
 import type { Route } from 'next';
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { StatusBadge } from '@/components/common/statusBadge';
 import {
@@ -11,6 +11,9 @@ import {
   tableCellClassName,
   tableHeadClassName,
 } from '@/components/data-display';
+import { ErrorState } from '@/components/data-display/errorState';
+import { LoadingState } from '@/components/data-display/loadingState';
+import { resolveDirectoryState } from '@/components/data-display/directoryState';
 import {
   Card,
   CardContent,
@@ -33,45 +36,54 @@ export function CustomerList() {
   const locale = params.locale ?? 'en';
 
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
 
   const handleDelete = async (id: string) => {
     if (!confirm('Archive this customer?')) return;
 
+    setActionError(null);
     try {
       await deleteCustomer(id);
       setCustomers((current) => current.filter((customer) => customer.id !== id));
     } catch (deleteError) {
-      setError(
-        deleteError instanceof Error
-          ? deleteError.message
-          : 'Failed to delete customer.',
-      );
+      void deleteError;
+      setActionError('Unable to archive the customer. Please try again.');
     }
   };
 
+  const loadCustomers = useCallback(async () => {
+    try {
+      const data = await fetchCustomers();
+      setCustomers(data.customers);
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const retryCustomers = async () => {
+    setLoading(true);
+    await loadCustomers();
+  };
+
   useEffect(() => {
-    const loadCustomers = async () => {
-      try {
-        setError(null);
-        setLoading(true);
-
-        const data = await fetchCustomers();
-        setCustomers(data.customers);
-      } catch (fetchError) {
-        setError(
-          fetchError instanceof Error
-            ? fetchError.message
-            : 'Unable to load customer directory.',
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void loadCustomers();
+    let active = true;
+    void fetchCustomers()
+      .then((data) => {
+        if (active) setCustomers(data.customers);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   const filteredCustomers = useMemo(() => {
@@ -92,6 +104,11 @@ export function CustomerList() {
         .some((value) => value?.toLowerCase().includes(search)),
     );
   }, [customers, query]);
+  const viewState = resolveDirectoryState({
+    loading,
+    failed: loadError,
+    itemCount: filteredCustomers.length,
+  });
 
   return (
     <Card>
@@ -113,26 +130,36 @@ export function CustomerList() {
         </div>
       </CardHeader>
       <CardContent>
-        {loading ? (
-          <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">
-            Loading customer directory...
+        {viewState === 'loading' ? <LoadingState message="Loading customer directory..." /> : null}
+
+        {actionError ? (
+          <div role="alert" className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
+            {actionError}
           </div>
         ) : null}
 
-        {error ? (
-          <div className="mb-4 rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
-            {error}
-          </div>
-        ) : null}
-
-        {!loading && filteredCustomers.length === 0 ? (
-          <EmptyState
-            description="No customer records matched the current filter. Add a customer or clear the search field."
-            title="No customers found"
+        {viewState === 'error' ? (
+          <ErrorState
+            message="We couldn't load the customer directory. Please try again."
+            onRetry={retryCustomers}
           />
         ) : null}
 
-        {!loading && filteredCustomers.length > 0 ? (
+        {viewState === 'empty' ? (
+          <EmptyState
+            action={query ? (
+              <button className="rounded-md px-4 py-2 text-sm text-primary underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setQuery('')} type="button">
+                Clear search
+              </button>
+            ) : undefined}
+            description={query
+              ? 'No customer records match this search. Clear the search to see all customers.'
+              : 'No customers have been added to this workshop yet.'}
+            title={query ? 'No matching customers' : 'No customers yet'}
+          />
+        ) : null}
+
+        {viewState === 'ready' ? (
           <ResponsiveTable>
             <thead>
               <tr className={tableHeadClassName}>
@@ -197,3 +224,4 @@ export function CustomerList() {
     </Card>
   );
 }
+
