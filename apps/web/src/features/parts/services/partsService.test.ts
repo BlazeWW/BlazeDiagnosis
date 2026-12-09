@@ -7,6 +7,9 @@ const tenantContextMock = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/tenancy/tenantContext', () => tenantContextMock);
 
+const permissionMock = vi.hoisted(() => ({ requireTenantPermission: vi.fn() }));
+vi.mock('@/lib/authorization/guards', () => permissionMock);
+
 // 2. Mock the database
 const dbMock = vi.hoisted(() => ({
   query: {
@@ -23,6 +26,17 @@ describe('partsService - createPartsRequestDraft', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     tenantContextMock.requireTenantContext.mockResolvedValue({ tenantId: 'tenant-A' });
+    permissionMock.requireTenantPermission.mockResolvedValue(undefined);
+  });
+
+  it('denies a request without parts permission before database access', async () => {
+    permissionMock.requireTenantPermission.mockRejectedValueOnce(new Error('Forbidden'));
+    await expect(createPartsRequestDraft({
+      jobCardId: 'job-1', items: [{ partId: 'part-1', quantity: '1' }],
+    })).rejects.toThrow('Forbidden');
+    expect(permissionMock.requireTenantPermission).toHaveBeenCalledWith('tenant-A', 'parts.request');
+    expect(dbMock.query.jobCards.findFirst).not.toHaveBeenCalled();
+    expect(dbMock.transaction).not.toHaveBeenCalled();
   });
 
   it('rejects creation if the job card belongs to a different tenant', async () => {
@@ -82,3 +96,4 @@ describe('partsService - createPartsRequestDraft', () => {
     expect(dbMock.transaction).toHaveBeenCalled();
   });
 });
+

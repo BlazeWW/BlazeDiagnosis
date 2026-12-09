@@ -5,6 +5,7 @@ import { jobCards } from '@/db/schema/jobs';
 import { db } from '@/db/client';
 import { parts, partsRequests, partsRequestItems } from '@/db/schema/parts';
 import { requireTenantContext } from '@/lib/tenancy/tenantContext';
+import { requireTenantPermission } from '@/lib/authorization/guards';
 
 export interface ICreatePartPayload {
   name: string;
@@ -41,6 +42,7 @@ export interface ICreateSupplierResponsePayload {
 
 export async function getTenantCatalogParts() {
   const tenant = await requireTenantContext();
+  await requireTenantPermission(tenant.tenantId, 'parts.request');
   return await db
     .select()
     .from(parts)
@@ -49,6 +51,7 @@ export async function getTenantCatalogParts() {
 
 export async function createCatalogPartEntry(data: ICreatePartPayload) {
   const tenant = await requireTenantContext();
+  await requireTenantPermission(tenant.tenantId, 'parts.request');
   const [newPart] = await db
     .insert(parts)
     .values({
@@ -69,6 +72,7 @@ export async function createCatalogPartEntry(data: ICreatePartPayload) {
 
 export async function getTenantPartsRequests(jobCardId: string) {
   const tenant = await requireTenantContext();
+  await requireTenantPermission(tenant.tenantId, 'parts.request');
   return await db
     .select()
     .from(partsRequests)
@@ -82,6 +86,7 @@ export async function getTenantPartsRequests(jobCardId: string) {
 
 export async function createPartsRequestDraft(input: ICreatePartsRequestPayload) {
   const tenant = await requireTenantContext();
+  await requireTenantPermission(tenant.tenantId, 'parts.request');
   
   // 1. BD-031 FIX: Verify job card belongs to this tenant
   const jobCard = await db.query.jobCards.findFirst({
@@ -158,3 +163,4 @@ export async function createPartsRequestAction(payload: ICreatePartsRequestPaylo
     };
   }
 }
+

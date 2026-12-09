@@ -540,6 +540,8 @@ export async function getCustomerQuotes(
   tenantId: string,
   customerId: string,
 ) {
+  await requireTenantPermission(tenantId, 'quotes.view');
+
   const result = await db.execute(sql`
     SELECT * FROM quotes 
     WHERE tenant_id = ${tenantId}::uuid 

@@ -17,6 +17,7 @@ import {
   createQuoteFromJobCard,
   declineQuoteLineItem,
   getQuoteWithItems,
+  getCustomerQuotes,
   lockApprovedQuote,
   recalculateQuoteTotals,
   sendQuoteToCustomer,
@@ -68,6 +69,14 @@ describe('quoteService', () => {
     dbMock.execute.mockResolvedValueOnce({ rows: [] });
 
     await expect(getQuoteWithItems('tenant-1', 'missing')).resolves.toBeNull();
+  });
+
+  it('requires quote read permission before listing customer quotes', async () => {
+    authGuardMock.requireTenantPermission.mockRejectedValueOnce(new Error('Forbidden'));
+
+    await expect(getCustomerQuotes('tenant-1', 'customer-1')).rejects.toThrow('Forbidden');
+    expect(authGuardMock.requireTenantPermission).toHaveBeenCalledWith('tenant-1', 'quotes.view');
+    expect(dbMock.execute).not.toHaveBeenCalled();
   });
 
   it('adds a quote line item and recalculates totals', async () => {
