@@ -1,5 +1,5 @@
 "use client";
-
+import { getMockQuote, loadDecisions, saveDecisions } from "./quoteAdapter";
 import { useState, useEffect } from "react";
 import { AppShell } from "@/components/common/appShell";
 import {
@@ -20,11 +20,8 @@ type QuoteItem = {
   description: string;
 };
 
-const QUOTE_ITEMS: QuoteItem[] = [
-  { id: "q1", title: "Diagnostic scan", price: "R850", description: "Full system scan + report" },
-  { id: "q2", title: "Brake pads - front", price: "R1,850", description: "Pads + labour, 1hr" },
-  { id: "q3", title: "Oil service", price: "R1,200", description: "Oil + filter" },
-];
+const QUOTE = getMockQuote();
+const QUOTE_ITEMS: QuoteItem[] = QUOTE.items;
 
 export default function CustomerQuotesPage() {
   const [decisions, setDecisions] = useState<Record<string, Decision>>({
@@ -33,10 +30,10 @@ export default function CustomerQuotesPage() {
   const [showConfirm, setShowConfirm] = useState(false);
 
 useEffect(() => {
-  try {
-    const saved = localStorage.getItem("bd024-quote-decisions");
-    if (saved) setDecisions(JSON.parse(saved));
-  } catch {}
+  const saved = loadDecisions(QUOTE);
+  if (Object.keys(saved).length > 0) {
+    setDecisions((current) => ({ ...current, ...saved }));
+  }
 }, []);
 
   const approvedCount = Object.values(decisions).filter((d) => d === "approved").length;
@@ -49,9 +46,7 @@ useEffect(() => {
 const setDecision = (id: string, d: Decision) => {
   const next = { ...decisions, [id]: d };
   setDecisions(next);
-  try {
-    localStorage.setItem("bd024-quote-decisions", JSON.stringify(next));
-  } catch {}
+ saveDecisions(QUOTE, next as Record<string, "approved" | "declined">);
   setConfirmed(false);
 };
 
