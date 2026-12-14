@@ -46,7 +46,10 @@ export async function requireTenantPermission(
     (item) => item.tenantId === tenantId,
   );
   const isTenantMember = membership?.status === 'active';
-  const hasTenantScope = isPlatformAdmin || user.activeTenantId === tenantId || isTenantMember;
+  // An explicit inactive membership must not be bypassed by a stale active-tenant claim.
+  const hasTenantScope =
+    membership?.status !== 'suspended' &&
+    (isPlatformAdmin || isTenantMember);
 
   if (!hasPermission || !hasTenantScope) {
     await auditTenantPermissionCheck({
@@ -76,3 +79,4 @@ export async function requireTenantPermission(
 
   return user;
 }
+

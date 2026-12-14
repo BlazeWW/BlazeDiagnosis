@@ -1,6 +1,6 @@
 import { db } from '@/db/client';
 import { tenantDomains } from '@/db/schema/tenants';
-import { requireUser } from '@/lib/auth/session';
+import { getCurrentUser } from '@/lib/auth/session';
 import { eq } from 'drizzle-orm';
 import { headers } from 'next/headers';
 
@@ -10,7 +10,9 @@ export type TenantContext = {
 };
 
 export async function resolveTenantFromRequest(): Promise<TenantContext | null> {
-  const user = await requireUser().catch(() => null);
+  // A missing session may use a public tenant domain. An invalid token must
+  // fail closed instead of being treated as an anonymous host request.
+  const user = await getCurrentUser();
 
   if (user?.activeTenantId) {
     return {
@@ -46,11 +48,13 @@ export async function requireTenantContext(): Promise<TenantContext> {
   const tenant = await resolveTenantFromRequest();
 
   if (!tenant) {
-    if (process.env.NODE_ENV === 'development') {
+    if (
+      process.env.NODE_ENV === 'development' &&
+      process.env.ALLOW_DEV_AUTH_BYPASS === 'true'
+    ) {
       console.warn('⚠️ No tenant found — using dev fallback tenant.');
       return {
-        tenantId: process.env.MOCK_TENANT_ID ??
-          '00000000-0000-0000-0000-000000000001',
+        tenantId: process.env.MOCK_TENANT_ID ?? '00000000-0000-0000-0000-000000000001',
         source: 'platform_override',
       };
     }
@@ -61,11 +65,9 @@ export async function requireTenantContext(): Promise<TenantContext> {
   return tenant;
 }
 
-export function assertSameTenant(
-  resourceTenantId: string,
-  context: TenantContext,
-) {
+export function assertSameTenant(resourceTenantId: string, context: TenantContext) {
   if (resourceTenantId !== context.tenantId) {
     throw new Error('Cross-tenant access denied.');
   }
 }
+

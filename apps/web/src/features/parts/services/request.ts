@@ -1,30 +1,42 @@
 import { and, eq } from 'drizzle-orm';
 
 import { db } from '@/db/client';
-import {
-  partsOrders,
-  partsRequestItems,
-  partsRequests,
-  supplierResponses,
-} from '@/db/schema';
+import { partsRequestItems, partsRequests } from '@/db/schema';
+import { jobCards } from '@/db/schema/jobs';
 import { requireTenantPermission } from '@/lib/authorization/guards';
+
+import { createPurchaseOrder } from './purchaseOrderService';
 
 export async function createPartsRequestWithItems(
   tenantId: string,
   jobCardId: string,
-  staffId: string,
   items: Array<{ notes?: string; partId: string; quantity: number }>,
   notes?: string,
 ) {
-  await requireTenantPermission(tenantId, 'parts.request');
+  const user = await requireTenantPermission(tenantId, 'parts.request');
+
+  if (items.length === 0 || items.some((item) =>
+    !item.partId.trim() || !Number.isSafeInteger(item.quantity) || item.quantity <= 0
+  )) {
+    throw new Error('A parts request needs at least one valid item.');
+  }
 
   return db.transaction(async (tx) => {
+    const [jobCard] = await tx
+      .select({ id: jobCards.id })
+      .from(jobCards)
+      .where(and(eq(jobCards.id, jobCardId), eq(jobCards.tenantId, tenantId)))
+      .limit(1);
+    if (!jobCard) {
+      throw new Error('Job card not found for this tenant.');
+    }
+
     const [request] = await tx
       .insert(partsRequests)
       .values({
         jobCardId,
         notes,
-        requestedByUserId: staffId,
+        requestedByUserId: user.id,
         status: 'draft',
         tenantId,
       })
@@ -37,7 +49,7 @@ export async function createPartsRequestWithItems(
           partName: item.partId,
           partNumber: item.partId,
           partsRequestId: request.id,
-          quantity: String(item.quantity || 1),
+          quantity: String(item.quantity),
           tenantId,
         }),
       );
@@ -53,62 +65,6 @@ export async function approveSupplierResponse(
   tenantId: string,
   supplierResponseId: string,
 ) {
-  await requireTenantPermission(tenantId, 'parts.approve_supplier_quote');
-
-  return db.transaction(async (tx) => {
-    const [response] = await tx
-      .select()
-      .from(supplierResponses)
-      .where(
-        and(
-          eq(supplierResponses.tenantId, tenantId),
-          eq(supplierResponses.id, supplierResponseId),
-        ),
-      )
-      .limit(1);
-
-    if (!response) {
-      throw new Error('Supplier response not found.');
-    }
-
-    const [request] = await tx
-      .select()
-      .from(partsRequests)
-      .where(
-        and(
-          eq(partsRequests.tenantId, tenantId),
-          eq(partsRequests.id, response.partsRequestId),
-        ),
-      )
-      .limit(1);
-
-    if (!request) {
-      throw new Error('Parts request not found for supplier response.');
-    }
-
-    await tx
-      .update(supplierResponses)
-      .set({ status: 'accepted' })
-      .where(
-        and(
-          eq(supplierResponses.tenantId, tenantId),
-          eq(supplierResponses.id, supplierResponseId),
-        ),
-      );
-
-    const [order] = await tx
-      .insert(partsOrders)
-      .values({
-        expectedDeliveryAt: response.eta,
-        jobCardId: request.jobCardId,
-        orderedAt: new Date(),
-        status: 'ordered',
-        supplierId: response.supplierId,
-        supplierResponseId: response.id,
-        tenantId,
-      })
-      .returning();
-
-    return order;
-  });
+  return createPurchaseOrder(tenantId, supplierResponseId);
 }
+

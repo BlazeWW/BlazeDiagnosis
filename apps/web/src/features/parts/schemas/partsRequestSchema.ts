@@ -12,9 +12,9 @@ export const createPartsRequestSchema = z.object({
     .min(1),
   jobCardId: z.string().uuid(),
   notes: z.string().optional(),
-  staffId: z.string().uuid().optional(),
 });
 
 export type CreatePartsRequestSchemaInput = z.infer<
   typeof createPartsRequestSchema
 >;
+

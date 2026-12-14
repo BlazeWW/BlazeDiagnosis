@@ -1,6 +1,7 @@
 // apps/web/src/features/quotes/services/quote.service.ts
 import { sql } from 'drizzle-orm';
 import { db } from '@/db/client';
+import { calculateDocumentTotals, calculateLineCents, centsToString, DEFAULT_VAT_RATE } from '@/lib/money/cents';
 import { requireTenantPermission } from '@/lib/auth/auth-guards';
 
 // Helper function to safely get the first row from a query result
@@ -34,7 +35,6 @@ export async function createQuoteFromJobCard(
   jobCardId: string,
   customerId: string,
 ) {
-  console.log("createQuoteFromJobCard called with:", { tenantId, jobCardId, customerId });
   
   if (!tenantId) throw new Error("Tenant ID is required");
   if (!jobCardId) throw new Error("Job Card ID is required");
@@ -43,28 +43,26 @@ export async function createQuoteFromJobCard(
   await requireTenantPermission(tenantId, 'quotes.create');
 
   const quoteNumber = `Q-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-  console.log("Generated quote number:", quoteNumber);
 
   const result = await db.execute(sql`
     INSERT INTO quotes (
       tenant_id, job_card_id, customer_id, quote_number, 
       version, status, subtotal, tax_total, discount_total, total
-    ) VALUES (
-      ${tenantId}::uuid,
-      ${jobCardId}::uuid,
-      ${customerId}::uuid,
-      ${quoteNumber},
-      '1',
-      'draft',
-      '0',
-      '0',
-      '0',
-      '0'
-    ) RETURNING *
+    )
+    SELECT j.tenant_id, j.id, j.customer_id, ${quoteNumber},
+      '1', 'draft', '0', '0', '0', '0'
+    FROM job_cards j
+    JOIN customers c ON c.id = j.customer_id AND c.tenant_id = j.tenant_id
+    WHERE j.tenant_id = ${tenantId}::uuid
+      AND j.id = ${jobCardId}::uuid
+      AND j.customer_id = ${customerId}::uuid
+    RETURNING *
   `);
 
   const quote = getFirstRow(result);
-  console.log("Quote created successfully:", quote);
+  if (!quote) {
+    throw new Error('Job card and customer not found for this tenant.');
+  }
   return quote;
 }
 
@@ -157,7 +155,6 @@ export async function addQuoteLineItem(
     supplierId?: string;
   },
 ) {
-  console.log("addQuoteLineItem called with:", { tenantId, quoteId, jobCardId, input });
   
   await requireTenantPermission(tenantId, 'quotes.update');
 
@@ -167,7 +164,7 @@ export async function addQuoteLineItem(
 
   // Check if quote exists
   const quoteResult = await db.execute(sql`
-    SELECT id, status FROM quotes 
+    SELECT id, status, job_card_id FROM quotes 
     WHERE tenant_id = ${tenantId}::uuid 
     AND id = ${quoteId}::uuid 
     LIMIT 1
@@ -180,36 +177,41 @@ export async function addQuoteLineItem(
   }
 
   if (typeof quote === 'object' && quote !== null) {
-    const quoteObj = quote as { status: string };
+    const quoteObj = quote as { status: string; job_card_id: string };
+    if (quoteObj.job_card_id !== jobCardId) {
+      throw new Error('Job card does not belong to this quote.');
+    }
     if (quoteObj.status !== 'draft' && quoteObj.status !== 'sent') {
       throw new Error('Cannot add items to a quote that is not draft or sent.');
     }
   }
 
-  const total = input.quantity * input.unitPrice;
+  // Line total = after discount, excluding VAT (BD-025). VAT is added at quote level.
+  const line = calculateLineCents({ quantity: input.quantity, unitPrice: input.unitPrice });
+  const total = centsToString(line.subtotal - line.discount);
 
   const result = await db.execute(sql`
     INSERT INTO quote_line_items (
       tenant_id, quote_id, job_card_id, category,
       description, quantity, unit_price, total,
       tax_rate, discount, approval_status
-    ) VALUES (
-      ${tenantId}::uuid,
-      ${quoteId}::uuid,
-      ${jobCardId}::uuid,
+    )
+    SELECT q.tenant_id, q.id, q.job_card_id,
       ${input.type}::quote_line_category,
-      ${input.description},
-      ${input.quantity},
-      ${input.unitPrice},
-      ${total},
-      '0',
-      '0',
-      'pending'
-    ) RETURNING *
+      ${input.description}, ${input.quantity}, ${input.unitPrice},
+      ${total}, ${DEFAULT_VAT_RATE}, '0', 'pending'
+    FROM quotes q
+    WHERE q.tenant_id = ${tenantId}::uuid
+      AND q.id = ${quoteId}::uuid
+      AND q.job_card_id = ${jobCardId}::uuid
+      AND q.status IN ('draft', 'sent')
+    RETURNING *
   `);
 
   const lineItem = getFirstRow(result);
-  console.log("Line item created:", lineItem);
+  if (!lineItem) {
+    throw new Error('Quote is unavailable for line item changes.');
+  }
 
   await recalculateQuoteTotals(tenantId, quoteId);
 
@@ -259,24 +261,36 @@ export async function recalculateQuoteTotals(
   quoteId: string,
 ) {
   const itemsResult = await db.execute(sql`
-    SELECT total FROM quote_line_items 
-    WHERE tenant_id = ${tenantId}::uuid 
+    SELECT quantity, unit_price, discount, tax_rate FROM quote_line_items
+    WHERE tenant_id = ${tenantId}::uuid
     AND quote_id = ${quoteId}::uuid
   `);
 
-  const items = getRows(itemsResult) as { total: string }[];
-  
-  const subtotal = items.reduce((sum: number, item: { total: string }) => sum + Number(item.total), 0);
-  const tax = subtotal * 0.15;
-  const total = subtotal + tax;
+  const items = getRows(itemsResult) as Array<{
+    discount: string | null;
+    quantity: string;
+    tax_rate: string | null;
+    unit_price: string;
+  }>;
+
+  // All maths in whole cents (BD-025): per-line discount and VAT, rounded half up.
+  const totals = calculateDocumentTotals(
+    items.map((item) => ({
+      discount: item.discount,
+      quantity: item.quantity,
+      taxRate: item.tax_rate,
+      unitPrice: item.unit_price,
+    })),
+  );
 
   await db.execute(sql`
-    UPDATE quotes 
-    SET 
-      subtotal = ${subtotal.toString()},
-      tax_total = ${tax.toString()},
-      total = ${total.toString()}
-    WHERE tenant_id = ${tenantId}::uuid 
+    UPDATE quotes
+    SET
+      subtotal = ${centsToString(totals.subtotal)},
+      discount_total = ${centsToString(totals.discountTotal)},
+      tax_total = ${centsToString(totals.taxTotal)},
+      total = ${centsToString(totals.total)}
+    WHERE tenant_id = ${tenantId}::uuid
     AND id = ${quoteId}::uuid
   `);
 }
@@ -526,6 +540,8 @@ export async function getCustomerQuotes(
   tenantId: string,
   customerId: string,
 ) {
+  await requireTenantPermission(tenantId, 'quotes.view');
+
   const result = await db.execute(sql`
     SELECT * FROM quotes 
     WHERE tenant_id = ${tenantId}::uuid 
@@ -551,3 +567,4 @@ export async function getQuoteApprovalEvents(
 
   return getRows(result);
 }
+
