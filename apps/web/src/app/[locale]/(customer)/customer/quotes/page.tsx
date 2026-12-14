@@ -1,6 +1,6 @@
 "use client";
 import { getMockQuote, loadDecisions, saveDecisions } from "./quoteAdapter";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { AppShell } from "@/components/common/appShell";
 import {
   FeatureChecklist,
@@ -24,17 +24,11 @@ const QUOTE = getMockQuote();
 const QUOTE_ITEMS: QuoteItem[] = QUOTE.items;
 
 export default function CustomerQuotesPage() {
-  const [decisions, setDecisions] = useState<Record<string, Decision>>({
-  });
+
+  const [decisions, setDecisions] = useState<Record<string, Decision>>(() => 
+  (QUOTE.status === "active") ?loadDecisions(QUOTE) : {});
   const [confirmed, setConfirmed] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-
-useEffect(() => {
-  const saved = loadDecisions(QUOTE);
-  if (Object.keys(saved).length > 0) {
-    setDecisions((current) => ({ ...current, ...saved }));
-  }
-}, []);
 
   const approvedCount = Object.values(decisions).filter((d) => d === "approved").length;
   const declinedCount = Object.values(decisions).filter((d) => d === "declined").length;
@@ -46,10 +40,16 @@ useEffect(() => {
 const setDecision = (id: string, d: Decision) => {
   const next = { ...decisions, [id]: d };
   setDecisions(next);
- saveDecisions(QUOTE, next as Record<string, "approved" | "declined">);
+  saveDecisions(QUOTE, next as Record<string, "approved" | "declined">);
   setConfirmed(false);
 };
-
+    if (QUOTE.status === "expired") {
+      return <main className="p-6">Quote has expired.Request a new quote.</main>;
+    }
+    if (QUOTE.status === "unauthorised") {
+      return <main className="p-6">Quote is unauthorised.Request a new quote.You don&apos;t have permission to view this quote.</main>;
+    }
+ 
   return (
     <AppShell
       description="Mobile-first quote review with item-level approvals and approval history."
@@ -61,7 +61,7 @@ const setDecision = (id: string, d: Decision) => {
           { description: "Waiting for a decision", label: "Approval required", value: "1" },
           { description: "Approved quote items", label: "Approved", value: String(approvedCount) },
           { description: "Declined but retained in history", label: "Declined", value: String(declinedCount) },
-          { description: "Available to invoice", label: "Approved value", value: "R4,920" },
+          { description: "Available to invoice", label: "Approved value", value: `R${approvedValue.toLocaleString()}` },
         ]}
       />
 
