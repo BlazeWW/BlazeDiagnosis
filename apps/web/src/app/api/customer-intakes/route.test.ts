@@ -18,6 +18,7 @@ const intakePayload = {
   customer: {
     firstName: 'Jane',
     lastName: 'Customer',
+    email: 'jane.customer@example.com'
   },
   vehicle: {
     make: 'Toyota',
